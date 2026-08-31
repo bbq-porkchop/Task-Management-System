@@ -3,12 +3,16 @@
   "version": "1.0.0",
   "description": " ",
   "main": "index.js",
-  "scripts": {},
+  "scripts": {
+    "start": "node index.js"
+  },
   "author": "Me",
   "license": "ISC",
   "dependencies": {
+    "dotenv": "^17.4.2",
     "express": "^4.17.1",
     "express-session": "^1.17.2",
+    "mysql2": "^3.24.2",
     "pug": "^3.0.2"
   }
 }
