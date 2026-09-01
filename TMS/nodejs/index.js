@@ -1,15 +1,16 @@
 require("dotenv").config();
 
 const db = require("./database");
+const path = require("path");
 const express = require("express");
 const session = require("express-session");
-const bodyParser = require("body-parser");
 const app = express();
-const port = 3000;
+const port = Number(process.env.PORT || 3000);
+const frontendDirectory = path.join(__dirname, "..", "frontend", "dist");
 
-// Inititalize the app and add middleware
-app.set("view engine", "pug"); // Setup the pug
-app.use(bodyParser.urlencoded({ extended: true })); // Setup the body parser to handle form submits
+// Initialize the app and add middleware
+app.use(express.json()); // Parse JSON requests sent by the React frontend
+app.use(express.static(frontendDirectory));
 
 app.use(
   session({
@@ -19,16 +20,16 @@ app.use(
   }),
 );
 
-/** Handle login display and form submit */
-app.get("/login", (req, res) => {
-  if (req.session.isLoggedIn === true) {
-    return res.redirect("/");
-  }
-  res.render("login", { error: false });
-});
+/** Authenticate users from the React frontend. */
+app.post("/api/login", async (req, res) => {
+  const username = String(req.body.username || "").trim();
+  const password = String(req.body.password || "");
 
-app.post("/login", async (req, res) => {
-  const { username, password } = req.body;
+  if (!username || !password) {
+    return res.status(400).json({
+      message: "Username and password are required",
+    });
+  }
 
   try {
     const [accounts] = await db.execute(
@@ -40,8 +41,8 @@ app.post("/login", async (req, res) => {
     );
 
     if (accounts.length === 0) {
-      return res.status(401).render("login", {
-        error: "Username or password is incorrect",
+      return res.status(401).json({
+        message: "Username or password is incorrect",
       });
     }
 
@@ -51,14 +52,44 @@ app.post("/login", async (req, res) => {
     req.session.userId = account.id;
     req.session.username = account.username;
 
-    return res.redirect("/");
+    return res.json({
+      message: "Login successful",
+      user: account,
+    });
   } catch (error) {
     console.error("Login database error:", error);
 
-    return res.status(500).render("login", {
-      error: "Unable to log in at this time",
+    return res.status(500).json({
+      message: "Unable to log in at this time",
     });
   }
+});
+
+/** Return the current React user's session. */
+app.get("/api/session", (req, res) => {
+  if (req.session.isLoggedIn !== true) {
+    return res.status(401).json({ authenticated: false });
+  }
+
+  return res.json({
+    authenticated: true,
+    user: {
+      id: req.session.userId,
+      username: req.session.username,
+    },
+  });
+});
+
+/** Log out a user of the React frontend. */
+app.post("/api/logout", (req, res, next) => {
+  req.session.destroy((error) => {
+    if (error) {
+      return next(error);
+    }
+
+    res.clearCookie("connect.sid");
+    return res.status(204).end();
+  });
 });
 
 /** Handle logout function */
@@ -67,32 +98,18 @@ app.get("/logout", (req, res) => {
   res.redirect("/");
 });
 
-/** Simulated bank functionality */
-app.get("/", (req, res) => {
-  res.render("index", { isLoggedIn: req.session.isLoggedIn });
-});
-
-app.get("/balance", (req, res) => {
-  if (req.session.isLoggedIn === true) {
-    res.send("Your account balance is $1234.52");
-  } else {
-    res.redirect("/login?redirect_url=/balance");
-  }
-});
-
-app.get("/account", (req, res) => {
-  if (req.session.isLoggedIn === true) {
-    res.send("Your account number is ACL9D42294");
-  } else {
-    res.redirect("/login?redirect_url=/account");
-  }
-});
-
-app.get("/contact", (req, res) => {
-  res.send("Our address : 321 Main Street, Beverly Hills.");
+/** Display the built React application for each client-side route. */
+app.get(["/", "/login", "/applications"], (req, res) => {
+  res.sendFile(path.join(frontendDirectory, "index.html"), (error) => {
+    if (error && !res.headersSent) {
+      res.status(503).send(
+        "React frontend has not been built. Run the frontend build command first.",
+      );
+    }
+  });
 });
 
 /** App listening on port */
 app.listen(port, () => {
-  console.log(`MyBank app listening at http://localhost:${port}`);
+  console.log(`TMS API listening at http://localhost:${port}`);
 });
