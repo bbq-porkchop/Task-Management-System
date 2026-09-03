@@ -166,12 +166,6 @@ Open `http://localhost:3000`. Express serves the compiled React application from
 | `3000` | Express API and compiled React application |
 | `5173` | Vite development frontend with hot reload  |
 
-## Database migrations
-
-`TMS/mysql/migrations` contains one-time scripts for databases created using older versions of this project. Run them in numerical order with an administrative MySQL Workbench connection.
-
-Do not run the migration scripts after creating a fresh database with the current `setup.sql`; the latest schema is already included.
-
 ## Account rules
 
 - Email is the unique login identifier.
