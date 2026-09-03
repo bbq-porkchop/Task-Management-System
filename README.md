@@ -166,12 +166,6 @@ Open `http://localhost:3000`. Express serves the compiled React application from
 | `3000` | Express API and compiled React application |
 | `5173` | Vite development frontend with hot reload  |
 
-## Database migrations
-
-`TMS/mysql/migrations` contains one-time scripts for databases created using older versions of this project. Run them in numerical order with an administrative MySQL Workbench connection.
-
-Do not run the migration scripts after creating a fresh database with the current `setup.sql`; the latest schema is already included.
-
 ## Account rules
 
 - Email is the unique login identifier.
@@ -182,47 +176,3 @@ Do not run the migration scripts after creating a fresh database with the curren
 - User accounts are disabled rather than deleted to preserve audit history.
 - New and replacement passwords must contain 8–10 characters, including at least one letter, number, and special character.
 - Passwords are stored as Argon2id hashes, never as plaintext.
-
-## Common problems
-
-### `EADDRINUSE: address already in use :::3000`
-
-Another process is already using port 3000. Stop the existing Node process or identify it in PowerShell:
-
-```powershell
-Get-NetTCPConnection -LocalPort 3000
-```
-
-### Login produces a server or JSON error
-
-Check that:
-
-- MySQL Server is running.
-- `TMS/nodejs/.env` contains the correct database credentials.
-- The backend is running on port 3000.
-- The database was created with the current `setup.sql`.
-- You restarted Node after changing backend code.
-
-### A direct route returns an error on port 3000
-
-Rebuild the frontend and restart Node:
-
-```powershell
-cd TMS/frontend
-npm run build
-cd ../nodejs
-npm start
-```
-
-## Normal Git workflow
-
-The repository includes `.gitattributes` to keep source-code line endings consistent across Windows and other systems.
-
-```powershell
-git add .
-git status
-git commit -m "Describe your changes"
-git push
-```
-
-`git add --renormalize .` is only needed after adding or changing the `.gitattributes` rules.
