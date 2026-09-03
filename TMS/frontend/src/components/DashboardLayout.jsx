@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import applicationBlackUrl from "../assets/ApplicationBlack.svg";
 import applicationBlueUrl from "../assets/ApplicationBlue.svg";
@@ -12,6 +12,7 @@ function DashboardLayout({ user, children }) {
   const navigate = useNavigate();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const userMenuRef = useRef(null);
   const username = user?.username || "User";
   const initials = username.slice(0, 2).toUpperCase();
   const roleNames = sortRoles(user?.roles).join(", ") || "User";
@@ -32,6 +33,19 @@ function DashboardLayout({ user, children }) {
     },
   ].filter(Boolean);
 
+  useEffect(() => {
+    if (!isUserMenuOpen) return undefined;
+
+    function handleOutsideClick(event) {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+        setIsUserMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [isUserMenuOpen]);
+
   async function handleLogout() {
     await fetch("/api/logout", { method: "POST", credentials: "include" });
     navigate("/login", { replace: true });
@@ -45,7 +59,7 @@ function DashboardLayout({ user, children }) {
           <span className="hidden text-sm font-bold uppercase tracking-wide text-slate-800 sm:inline">Task Management System</span>
         </div>
 
-        <div className="relative">
+        <div ref={userMenuRef} className="relative">
           <button type="button" onClick={() => setIsUserMenuOpen((open) => !open)} className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-slate-200 focus:outline-none focus:ring-4 focus:ring-brand/15" aria-expanded={isUserMenuOpen}>
             <span className={`grid size-9 place-items-center rounded-full text-xs font-bold text-white ${profileColours.avatar}`}>{initials}</span>
             <span className="text-left">
