@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import brandLogoUrl from "../assets/BrandLogo.svg";
+import { getLandingPath } from "../utils/roles.js";
 
 function LoginPage() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ username: "", password: "" });
+  const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
@@ -18,7 +19,8 @@ function LoginPage() {
         });
 
         if (response.ok) {
-          navigate("/applications", { replace: true });
+          const data = await response.json();
+          navigate(getLandingPath(data.user), { replace: true });
           return;
         }
       } catch {
@@ -64,8 +66,8 @@ function LoginPage() {
         );
       }
 
-      setForm({ username: "", password: "" });
-      navigate("/applications", { replace: true });
+      setForm({ email: "", password: "" });
+      navigate(getLandingPath(data.user), { replace: true });
     } catch (requestError) {
       setError(
         requestError instanceof TypeError
@@ -100,23 +102,25 @@ function LoginPage() {
 
           <form className="mt-9 space-y-6" onSubmit={handleSubmit}>
             <div>
-              <label htmlFor="username" className="mb-2 block text-sm font-bold uppercase text-slate-700">
-                Username
+              <label htmlFor="email" className="mb-2 block text-sm font-bold uppercase text-slate-700">
+                Email
               </label>
               <div className="relative">
                 <svg viewBox="0 0 24 24" aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <circle cx="12" cy="8" r="3.25" />
-                  <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+                  <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+                  <path d="m5 7 7 5 7-5" />
                 </svg>
                 <input
-                  id="username"
-                  name="username"
-                  type="text"
-                  autoComplete="username"
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
                   required
-                  value={form.username}
+                  pattern="[^\s@]+@[^\s@]+\.[A-Za-z]{2,}"
+                  title="Enter a valid email address, such as user@example.com"
+                  value={form.email}
                   onChange={updateField}
-                  placeholder="Username"
+                  placeholder="Email"
                   className="w-full rounded-xl border border-slate-300 bg-white py-3.5 pl-12 pr-4 text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15"
                 />
               </div>

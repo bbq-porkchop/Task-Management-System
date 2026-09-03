@@ -9,6 +9,7 @@
   "author": "Me",
   "license": "ISC",
   "dependencies": {
+    "argon2": "^0.45.1",
     "dotenv": "^17.4.2",
     "express": "^4.17.1",
     "express-session": "^1.17.2",
