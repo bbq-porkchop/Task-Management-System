@@ -1,0 +1,117 @@
+const db = require("./database");
+
+const AUTH_COOKIE_NAME = "tms_auth";
+const JWT_ISSUER = "tms-api";
+const JWT_AUDIENCE = "tms-web";
+const JWT_LIFETIME = "30m";
+const JWT_MAX_AGE_MS = 30 * 60 * 1000;
+
+const jwtSecretValue = process.env.JWT_SECRET;
+
+if (!jwtSecretValue) {
+  throw new Error("JWT_SECRET is required in TMS/nodejs/.env");
+}
+
+const jwtSecret = new TextEncoder().encode(jwtSecretValue);
+
+function normalizeRoles(roles) {
+  if (Array.isArray(roles)) return roles;
+  if (typeof roles !== "string") return [];
+
+  try {
+    const parsedRoles = JSON.parse(roles);
+    return Array.isArray(parsedRoles) ? parsedRoles : [];
+  } catch {
+    return [];
+  }
+}
+
+async function createAuthToken(userId) {
+  const { SignJWT } = await import("jose");
+
+  return new SignJWT({})
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .setSubject(String(userId))
+    .setIssuer(JWT_ISSUER)
+    .setAudience(JWT_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime(JWT_LIFETIME)
+    .sign(jwtSecret);
+}
+
+async function verifyAuthToken(token) {
+  const { jwtVerify } = await import("jose");
+  const { payload } = await jwtVerify(token, jwtSecret, {
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+    algorithms: ["HS256"],
+  });
+  return payload;
+}
+
+function setAuthCookie(res, token) {
+  res.cookie(AUTH_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge: JWT_MAX_AGE_MS,
+    path: "/",
+  });
+}
+
+function clearAuthCookie(res) {
+  res.clearCookie(AUTH_COOKIE_NAME, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+  });
+}
+
+async function requireAuth(req, res, next) {
+  const token = req.cookies[AUTH_COOKIE_NAME];
+
+  if (!token) {
+    return res.status(401).json({ message: "Authentication required" });
+  }
+
+  try {
+    const payload = await verifyAuthToken(token);
+    const userId = Number(payload.sub);
+
+    if (!Number.isInteger(userId) || userId < 1) {
+      throw new Error("Invalid JWT subject");
+    }
+
+    const [users] = await db.execute(
+      `SELECT id, username, email, role, is_active AS isActive
+       FROM Users
+       WHERE id = ?
+       LIMIT 1`,
+      [userId],
+    );
+
+    if (!users.length || !Boolean(users[0].isActive)) {
+      clearAuthCookie(res);
+      return res.status(401).json({ message: "Account is unavailable" });
+    }
+
+    req.user = {
+      id: users[0].id,
+      username: users[0].username,
+      email: users[0].email,
+      roles: normalizeRoles(users[0].role),
+    };
+    return next();
+  } catch {
+    clearAuthCookie(res);
+    return res.status(401).json({ message: "Invalid or expired authentication token" });
+  }
+}
+
+module.exports = {
+  clearAuthCookie,
+  createAuthToken,
+  requireAuth,
+  setAuthCookie,
+};

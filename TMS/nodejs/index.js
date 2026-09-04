@@ -1,10 +1,16 @@
 require("dotenv").config();
 
 const argon2 = require("argon2");
+const cookieParser = require("cookie-parser");
 const db = require("./database");
+const {
+  clearAuthCookie,
+  createAuthToken,
+  requireAuth,
+  setAuthCookie,
+} = require("./auth");
 const path = require("path");
 const express = require("express");
-const session = require("express-session");
 const app = express();
 const port = Number(process.env.PORT || 3000);
 const frontendDirectory = path.join(__dirname, "..", "frontend", "dist");
@@ -52,30 +58,9 @@ async function checkGroup(userId, groupName) {
   return users.length > 0 && Boolean(users[0].isMember);
 }
 
-async function isUserActive(userId) {
-  const [users] = await db.execute(
-    "SELECT is_active AS isActive FROM Users WHERE id = ? LIMIT 1",
-    [userId],
-  );
-  return users.length > 0 && Boolean(users[0].isActive);
-}
-
 async function requireAdmin(req, res, next) {
-  if (req.session.isLoggedIn !== true) {
-    return res.status(401).json({ message: "Authentication required" });
-  }
-
   try {
-    const [isAdmin, active] = await Promise.all([
-      checkGroup(req.session.userId, "Admin"),
-      isUserActive(req.session.userId),
-    ]);
-
-    if (!active) {
-      req.session.destroy(() => {});
-      res.clearCookie("connect.sid");
-      return res.status(401).json({ message: "Account is disabled" });
-    }
+    const isAdmin = await checkGroup(req.user.id, "Admin");
 
     if (!isAdmin) {
       return res.status(403).json({ message: "Admin access required" });
@@ -132,15 +117,8 @@ async function findUserById(id) {
 
 // Initialize the app and add middleware
 app.use(express.json()); // Parse JSON requests sent by the React frontend
+app.use(cookieParser());
 app.use(express.static(frontendDirectory));
-
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-  }),
-);
 
 /** Authenticate users from the React frontend. */
 app.post("/api/login", async (req, res) => {
@@ -176,10 +154,8 @@ app.post("/api/login", async (req, res) => {
       roles: normalizeRoles(userRecord.role),
     };
 
-    req.session.isLoggedIn = true;
-    req.session.userId = user.id;
-    req.session.username = user.username;
-    req.session.roles = user.roles;
+    const token = await createAuthToken(user.id);
+    setAuthCookie(res, token);
 
     return res.json({
       message: "Login successful",
@@ -195,7 +171,7 @@ app.post("/api/login", async (req, res) => {
 });
 
 /** Return all user accounts to authenticated administrators. */
-app.get("/api/users", requireAdmin, async (req, res) => {
+app.get("/api/users", requireAuth, requireAdmin, async (req, res) => {
   try {
     const [users] = await db.execute(
       `SELECT id, username, email, role,
@@ -216,7 +192,7 @@ app.get("/api/users", requireAdmin, async (req, res) => {
 });
 
 /** Create a user account. */
-app.post("/api/users", requireAdmin, async (req, res) => {
+app.post("/api/users", requireAuth, requireAdmin, async (req, res) => {
   const validation = validateUserInput(req.body);
   if (validation.error) return res.status(400).json({ message: validation.error });
   const { username, email, password, roles, isActive } = validation.value;
@@ -245,7 +221,7 @@ app.post("/api/users", requireAdmin, async (req, res) => {
 });
 
 /** Update a user account. A blank password keeps the current password. */
-app.patch("/api/users/:id", requireAdmin, async (req, res) => {
+app.patch("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
   const userId = Number(req.params.id);
   if (!Number.isInteger(userId) || userId < 1) return res.status(400).json({ message: "Invalid user ID" });
 
@@ -280,22 +256,11 @@ app.patch("/api/users/:id", requireAdmin, async (req, res) => {
 
     const updatedUser = await findUserById(userId);
 
-    if (userId === req.session.userId && !isActive) {
-      return req.session.destroy((sessionError) => {
-        if (sessionError) {
-          console.error("Self-deactivation session error:", sessionError);
-          return res.status(500).json({ message: "User was disabled, but the session could not be closed" });
-        }
-
-        res.clearCookie("connect.sid");
-        return res.json({ user: updatedUser, loggedOut: true });
-      });
+    if (userId === req.user.id && !isActive) {
+      clearAuthCookie(res);
+      return res.json({ user: updatedUser, loggedOut: true });
     }
 
-    if (userId === req.session.userId) {
-      req.session.username = username;
-      req.session.roles = roles;
-    }
     return res.json({ user: updatedUser, loggedOut: false });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
@@ -306,28 +271,16 @@ app.patch("/api/users/:id", requireAdmin, async (req, res) => {
   }
 });
 
-/** Return the current React user's session. */
-app.get("/api/session", (req, res) => {
-  if (req.session.isLoggedIn !== true) {
-    return res.status(401).json({ authenticated: false });
-  }
-
+/** Return the user represented by the current JWT. */
+app.get("/api/auth", requireAuth, (req, res) => {
   return res.json({
     authenticated: true,
-    user: {
-      id: req.session.userId,
-      username: req.session.username,
-      roles: req.session.roles,
-    },
+    user: req.user,
   });
 });
 
 /** Change the password for the currently authenticated user. */
-app.patch("/api/change-password", async (req, res) => {
-  if (req.session.isLoggedIn !== true) {
-    return res.status(401).json({ message: "Authentication required" });
-  }
-
+app.patch("/api/change-password", requireAuth, async (req, res) => {
   const currentPassword = String(req.body.currentPassword || "");
   const newPassword = String(req.body.newPassword || "");
   const confirmPassword = String(req.body.confirmPassword || "");
@@ -345,11 +298,10 @@ app.patch("/api/change-password", async (req, res) => {
   try {
     const [users] = await db.execute(
       "SELECT password, is_active AS isActive FROM Users WHERE id = ? LIMIT 1",
-      [req.session.userId],
+      [req.user.id],
     );
     if (!users.length || !Boolean(users[0].isActive)) {
-      req.session.destroy(() => {});
-      res.clearCookie("connect.sid");
+      clearAuthCookie(res);
       return res.status(401).json({ message: "Account is unavailable" });
     }
     if (!(await argon2.verify(users[0].password, currentPassword))) {
@@ -357,7 +309,7 @@ app.patch("/api/change-password", async (req, res) => {
     }
 
     const passwordHash = await argon2.hash(newPassword, argon2Options);
-    await db.execute("UPDATE Users SET password = ? WHERE id = ?", [passwordHash, req.session.userId]);
+    await db.execute("UPDATE Users SET password = ? WHERE id = ?", [passwordHash, req.user.id]);
     return res.json({ message: "Password changed successfully" });
   } catch (error) {
     console.error("Change password error:", error);
@@ -366,21 +318,15 @@ app.patch("/api/change-password", async (req, res) => {
 });
 
 /** Log out a user of the React frontend. */
-app.post("/api/logout", (req, res, next) => {
-  req.session.destroy((error) => {
-    if (error) {
-      return next(error);
-    }
-
-    res.clearCookie("connect.sid");
-    return res.status(204).end();
-  });
+app.post("/api/logout", (req, res) => {
+  clearAuthCookie(res);
+  return res.status(204).end();
 });
 
 /** Handle logout function */
 app.get("/logout", (req, res) => {
-  req.session.isLoggedIn = false;
-  res.redirect("/");
+  clearAuthCookie(res);
+  res.redirect("/login");
 });
 
 /** Display the built React application for each client-side route. */
