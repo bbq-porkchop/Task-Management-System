@@ -8,16 +8,19 @@ import userManagementBlueUrl from "../assets/UserManagementBlue.svg";
 import { getRoleColourClasses, hasApplicationAccess, hasRole, sortRoles } from "../utils/roles.js";
 import ChangePasswordModal from "./ChangePasswordModal.jsx";
 
+//consistent headers and siderbars. Param user contains user object, children contains jsx placed
 function DashboardLayout({ user, children }) {
   const navigate = useNavigate();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const userMenuRef = useRef(null);
-  const username = user?.username || "User";
+  const username = user?.username || "User"; //store username
   const initials = username.slice(0, 2).toUpperCase();
+  //Cosmetic
   const roleNames = sortRoles(user?.roles).join(", ") || "User";
   const profileColours = getRoleColourClasses(user?.roles);
 
+  //sidebar display status
   const navigation = [
     hasApplicationAccess(user) && {
       label: "Applications",
@@ -31,8 +34,9 @@ function DashboardLayout({ user, children }) {
       defaultIcon: userManagementBlackUrl,
       activeIcon: userManagementBlueUrl,
     },
-  ].filter(Boolean);
+  ].filter(Boolean); //remove false
 
+  //close profile popup when click outside
   useEffect(() => {
     if (!isUserMenuOpen) return undefined;
 
@@ -46,6 +50,7 @@ function DashboardLayout({ user, children }) {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, [isUserMenuOpen]);
 
+  //logout
   async function handleLogout() {
     await fetch("/api/logout", { method: "POST", credentials: "include" });
     navigate("/login", { replace: true });
@@ -66,23 +71,40 @@ function DashboardLayout({ user, children }) {
               <span className="block font-semibold leading-tight text-slate-800">{username}</span>
               <span className="mt-0.5 block whitespace-nowrap text-xs leading-tight text-slate-500">{roleNames}</span>
             </span>
-            <svg viewBox="0 0 24 24" className="size-4 text-slate-500" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+            <svg viewBox="0 0 24 24" className="size-4 text-slate-500" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
           </button>
 
           {isUserMenuOpen && (
             <div className="absolute right-0 mt-2 w-max min-w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
               <div className="flex items-center gap-3 px-2 py-2">
                 <span className={`grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${profileColours.avatar}`}>{initials}</span>
-                <div className="min-w-0"><p className="font-bold text-slate-900">{username}</p><p className="mt-0.5 whitespace-nowrap text-sm text-slate-500">{roleNames}</p></div>
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900">{username}</p>
+                  <p className="mt-0.5 whitespace-nowrap text-sm text-slate-500">{roleNames}</p>
+                </div>
               </div>
               <div className="my-2 border-t border-slate-200" />
-              <button type="button" onClick={() => { setIsUserMenuOpen(false); setIsPasswordModalOpen(true); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-200 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-brand/15">
-                <svg viewBox="0 0 24 24" className="size-5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" /></svg>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsUserMenuOpen(false);
+                  setIsPasswordModalOpen(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-200 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-brand/15"
+              >
+                <svg viewBox="0 0 24 24" className="size-5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <rect x="5" y="10" width="14" height="10" rx="2" />
+                  <path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" />
+                </svg>
                 Change Password
               </button>
               <div className="my-2 border-t border-slate-200" />
               <button type="button" onClick={handleLogout} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-200 hover:text-slate-900 focus:outline-none focus:ring-4 focus:ring-brand/15">
-                <svg viewBox="0 0 24 24" className="size-5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M14 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-3M10 12h11m-3-3 3 3-3 3" /></svg>
+                <svg viewBox="0 0 24 24" className="size-5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M14 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-3M10 12h11m-3-3 3 3-3 3" />
+                </svg>
                 Log Out
               </button>
             </div>
@@ -94,7 +116,12 @@ function DashboardLayout({ user, children }) {
         <nav className="space-y-2" aria-label="Main navigation">
           {navigation.map((item) => (
             <NavLink key={item.path} to={item.path} className={({ isActive }) => `flex items-center gap-3 whitespace-nowrap rounded-xl px-4 py-3 text-sm font-bold transition ${isActive ? "bg-brand-soft text-brand" : "text-slate-700 hover:bg-slate-50"}`}>
-              {({ isActive }) => <><img src={isActive ? item.activeIcon : item.defaultIcon} alt="" className="size-5 object-contain" aria-hidden="true" />{item.label}</>}
+              {({ isActive }) => (
+                <>
+                  <img src={isActive ? item.activeIcon : item.defaultIcon} alt="" className="size-5 object-contain" aria-hidden="true" />
+                  {item.label}
+                </>
+              )}
             </NavLink>
           ))}
         </nav>

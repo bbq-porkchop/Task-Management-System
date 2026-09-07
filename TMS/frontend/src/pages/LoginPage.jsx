@@ -14,7 +14,7 @@ function LoginPage() {
   useEffect(() => {
     async function restoreSession() {
       try {
-        const response = await fetch("/api/session", {
+        const response = await fetch("/api/auth", {
           credentials: "include",
         });
 

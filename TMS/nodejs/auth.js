@@ -3,8 +3,8 @@ const db = require("./database");
 const AUTH_COOKIE_NAME = "tms_auth";
 const JWT_ISSUER = "tms-api";
 const JWT_AUDIENCE = "tms-web";
-const JWT_LIFETIME = "30m";
-const JWT_MAX_AGE_MS = 30 * 60 * 1000;
+const JWT_LIFETIME = "2h";
+const JWT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 
 const jwtSecretValue = process.env.JWT_SECRET;
 
@@ -102,6 +102,7 @@ async function requireAuth(req, res, next) {
       email: users[0].email,
       roles: normalizeRoles(users[0].role),
     };
+    req.authExpiresAt = Number(payload.exp) * 1000;
     return next();
   } catch {
     clearAuthCookie(res);

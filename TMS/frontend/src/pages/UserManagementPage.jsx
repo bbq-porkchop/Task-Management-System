@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useOutletContext } from "react-router";
 import editBlackUrl from "../assets/EditBlack.svg";
-import UserFormModal from "../components/UserFormModal.jsx";
+import InlineUserFormRow from "../components/InlineUserFormRow.jsx";
 import { getLandingPath, getRoleColourClasses, hasRole, sortRoles } from "../utils/roles.js";
 
 function formatDate(value) {
@@ -19,19 +19,19 @@ function UserManagementPage() {
   const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [editingUserId, setEditingUserId] = useState(null);
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
   const [actionError, setActionError] = useState("");
 
-  function openCreateModal() {
-    setEditingUser(null);
-    setIsModalOpen(true);
+  function openCreateRow() {
+    setEditingUserId(null);
+    setIsCreating(true);
   }
 
-  function openEditModal(user) {
-    setEditingUser(user);
-    setIsModalOpen(true);
+  function openEditRow(user) {
+    setIsCreating(false);
+    setEditingUserId(user.id);
   }
 
   async function handleUserSaved(savedUser, wasLoggedOut) {
@@ -60,8 +60,8 @@ function UserManagementPage() {
     if (savedUser.id === currentUser.id) {
       setAuthenticatedUser((current) => ({ ...current, username: savedUser.username, roles: savedUser.roles }));
     }
-    setIsModalOpen(false);
-    setEditingUser(null);
+    setIsCreating(false);
+    setEditingUserId(null);
   }
 
   async function toggleUserStatus(user) {
@@ -124,7 +124,7 @@ function UserManagementPage() {
             <h1 className="text-3xl font-bold tracking-tight">User Management</h1>
             <p className="mt-2 text-sm text-slate-500">Manage users and their roles. Users can have multiple roles and active or inactive accounts.</p>
           </div>
-          <button type="button" onClick={openCreateModal} className="inline-flex w-fit items-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus:ring-4 focus:ring-brand/20">
+          <button type="button" onClick={openCreateRow} disabled={isCreating} className="inline-flex w-fit items-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus:ring-4 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60">
             <span className="text-xl font-light leading-none">+</span> Create User
           </button>
         </div>
@@ -138,7 +138,7 @@ function UserManagementPage() {
             <p role="alert" className="m-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1050px] text-left">
+              <table className="w-full min-w-[1220px] text-left">
                 <thead className="border-b border-slate-200 bg-slate-50/70 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-6 py-4 font-bold">User name</th>
@@ -146,12 +146,17 @@ function UserManagementPage() {
                     <th className="px-5 py-4 font-bold">Updated On</th>
                     <th className="px-5 py-4 font-bold">Created On</th>
                     <th className="px-5 py-4 font-bold">Email</th>
+                    <th className="px-5 py-4 font-bold">Password</th>
                     <th className="px-5 py-4 font-bold">Status</th>
                     <th className="px-6 py-4 text-center font-bold">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
+                  {isCreating && <InlineUserFormRow onCancel={() => setIsCreating(false)} onSaved={handleUserSaved} />}
                   {users.map((user) => {
+                    if (editingUserId === user.id) {
+                      return <InlineUserFormRow key={user.id} user={user} onCancel={() => setEditingUserId(null)} onSaved={handleUserSaved} />;
+                    }
                     const initials = user.username.slice(0, 2).toUpperCase();
                     const colours = getRoleColourClasses(user.roles);
                     return (
@@ -166,18 +171,18 @@ function UserManagementPage() {
                         <td className="whitespace-nowrap px-5 py-5 text-sm text-slate-600">{formatDate(user.updatedAt)}</td>
                         <td className="whitespace-nowrap px-5 py-5 text-sm text-slate-600">{formatDate(user.createdAt)}</td>
                         <td className="px-5 py-5 text-sm text-slate-600">{user.email}</td>
+                        <td className="px-5 py-5 text-sm tracking-widest text-slate-500" aria-label="Password hidden">••••••••</td>
                         <td className="px-5 py-5"><button type="button" onClick={() => toggleUserStatus(user)} disabled={updatingStatusId === user.id} aria-label={`${user.isActive ? "Disable" : "Activate"} ${user.username}`} className={`inline-flex items-center gap-2 rounded-md px-2.5 py-1 text-xs font-bold transition hover:ring-2 hover:ring-current/20 focus:outline-none focus:ring-4 focus:ring-brand/15 disabled:cursor-wait disabled:opacity-50 ${user.isActive ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}><span className={`size-2 rounded-full ${user.isActive ? "bg-emerald-500" : "bg-red-500"}`} />{updatingStatusId === user.id ? "Updating..." : user.isActive ? "Active" : "Disabled"}</button></td>
-                        <td className="px-6 py-5 text-center"><button type="button" onClick={() => openEditModal(user)} aria-label={`Edit ${user.username}`} className="inline-grid size-10 place-items-center rounded-lg border border-slate-300 transition hover:bg-slate-200 focus:outline-none focus:ring-4 focus:ring-brand/15"><img src={editBlackUrl} alt="" className="size-4" aria-hidden="true" /></button></td>
+                        <td className="px-6 py-5 text-center"><button type="button" onClick={() => openEditRow(user)} aria-label={`Edit ${user.username}`} className="inline-grid size-10 place-items-center rounded-lg border border-slate-300 transition hover:bg-slate-200 focus:outline-none focus:ring-4 focus:ring-brand/15"><img src={editBlackUrl} alt="" className="size-4" aria-hidden="true" /></button></td>
                       </tr>
                     );
                   })}
-                  {users.length === 0 && <tr><td colSpan="7" className="px-6 py-12 text-center text-sm text-slate-500">No users found.</td></tr>}
+                  {users.length === 0 && !isCreating && <tr><td colSpan="8" className="px-6 py-12 text-center text-sm text-slate-500">No users found.</td></tr>}
                 </tbody>
               </table>
             </div>
           )}
         </section>
-        {isModalOpen && <UserFormModal user={editingUser} onClose={() => setIsModalOpen(false)} onSaved={handleUserSaved} />}
     </div>
   );
 }

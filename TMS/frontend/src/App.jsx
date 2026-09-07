@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from "react-router";
 import AuthenticatedLayout from "./components/AuthenticatedLayout.jsx";
-import ApplicationsPage from "./components/ApplicationsPage.jsx";
+import ApplicationsPage from "./pages/ApplicationsPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import UserManagementPage from "./pages/UserManagementPage.jsx";
 

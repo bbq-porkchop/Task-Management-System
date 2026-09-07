@@ -21,6 +21,24 @@ const argon2Options = {
   timeCost: 2,
   parallelism: 1,
 };
+const authEventClients = new Map();
+
+function notifyAuthChanged(user) {
+  const clients = authEventClients.get(user.id);
+  if (!clients) return;
+
+  const message = `event: auth-changed\ndata: ${JSON.stringify({
+    loggedOut: !user.isActive,
+    user: user.isActive ? user : null,
+  })}\n\n`;
+
+  for (const response of clients) {
+    response.write(message);
+    if (!user.isActive) response.end();
+  }
+
+  if (!user.isActive) authEventClients.delete(user.id);
+}
 
 function isValidPassword(password) {
   return /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,10}$/.test(password);
@@ -235,26 +253,25 @@ app.patch("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
     if (username !== existingUser.username) {
       return res.status(400).json({ message: "Username cannot be changed" });
     }
-    const [duplicates] = await db.execute(
-      "SELECT id FROM Users WHERE email = ? AND id <> ? LIMIT 1",
-      [email, userId],
-    );
-    if (duplicates.length) return res.status(409).json({ message: "Email is already in use" });
+    if (email !== existingUser.email) {
+      return res.status(400).json({ message: "Email cannot be changed" });
+    }
 
     if (password) {
       const passwordHash = await argon2.hash(password, argon2Options);
       await db.execute(
-        "UPDATE Users SET username = ?, email = ?, password = ?, role = ?, is_active = ? WHERE id = ?",
-        [username, email, passwordHash, JSON.stringify(roles), isActive, userId],
+        "UPDATE Users SET password = ?, role = ?, is_active = ? WHERE id = ?",
+        [passwordHash, JSON.stringify(roles), isActive, userId],
       );
     } else {
       await db.execute(
-        "UPDATE Users SET username = ?, email = ?, role = ?, is_active = ? WHERE id = ?",
-        [username, email, JSON.stringify(roles), isActive, userId],
+        "UPDATE Users SET role = ?, is_active = ? WHERE id = ?",
+        [JSON.stringify(roles), isActive, userId],
       );
     }
 
     const updatedUser = await findUserById(userId);
+    notifyAuthChanged(updatedUser);
 
     if (userId === req.user.id && !isActive) {
       clearAuthCookie(res);
@@ -276,6 +293,37 @@ app.get("/api/auth", requireAuth, (req, res) => {
   return res.json({
     authenticated: true,
     user: req.user,
+  });
+});
+
+/** Push account status and role changes to every browser logged in as this user. */
+app.get("/api/auth/events", requireAuth, (req, res) => {
+  res.set({
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.flushHeaders();
+  res.write("event: connected\ndata: {}\n\n");
+
+  const userId = req.user.id;
+  const clients = authEventClients.get(userId) || new Set();
+  clients.add(res);
+  authEventClients.set(userId, clients);
+
+  const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), 25_000);
+  const expiresIn = Math.max(0, req.authExpiresAt - Date.now());
+  const expiryTimer = setTimeout(() => {
+    res.write(`event: auth-changed\ndata: ${JSON.stringify({ loggedOut: true, user: null })}\n\n`);
+    res.end();
+  }, expiresIn);
+
+  req.on("close", () => {
+    clearInterval(heartbeat);
+    clearTimeout(expiryTimer);
+    clients.delete(res);
+    if (clients.size === 0) authEventClients.delete(userId);
   });
 });
 

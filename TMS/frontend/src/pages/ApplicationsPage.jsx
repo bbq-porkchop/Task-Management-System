@@ -8,25 +8,25 @@ import { getLandingPath, hasApplicationAccess } from "../utils/roles.js";
 const sampleApplications = [
   {
     acronym: "APP 1",
-    description: "Customer onboarding platform",
+    description: "App 1 Desc",
     startDate: "Jan 15, 2025",
     endDate: "Jun 30, 2025",
   },
   {
     acronym: "APP 2",
-    description: "Internal operations portal",
+    description: "App 2 Desc",
     startDate: "Mar 01, 2025",
     endDate: "Sep 15, 2025",
   },
   {
     acronym: "APP 3",
-    description: "Reporting and analytics suite",
+    description: "App 3 Desc",
     startDate: "May 10, 2025",
     endDate: "Dec 01, 2025",
   },
   {
     acronym: "APP 4",
-    description: "Mobile service application",
+    description: "App 4 Desc",
     startDate: "Jul 20, 2025",
     endDate: "Feb 28, 2026",
   },
@@ -82,26 +82,26 @@ function ApplicationsPage() {
 
   return (
     <div className="mx-auto max-w-[1500px] px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <svg viewBox="0 0 24 24" className="size-8 text-brand" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M6 3h10l3 3v15H6Z" />
-                <path d="M16 3v4h4M9 12h6M9 16h6" />
-              </svg>
-              <h1 className="text-3xl font-bold tracking-tight">Applications</h1>
-            </div>
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <svg viewBox="0 0 24 24" className="size-8 text-brand" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <path d="M6 3h10l3 3v15H6Z" />
+            <path d="M16 3v4h4M9 12h6M9 16h6" />
+          </svg>
+          <h1 className="text-3xl font-bold tracking-tight">Applications</h1>
+        </div>
 
-            <button type="button" className="inline-flex w-fit items-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus:ring-4 focus:ring-brand/20">
-              <span className="text-xl font-light leading-none">+</span>
-              Add Application
-            </button>
-          </div>
+        <button type="button" className="inline-flex w-fit items-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus:ring-4 focus:ring-brand/20">
+          <span className="text-xl font-light leading-none">+</span>
+          Add Application
+        </button>
+      </div>
 
-          <div className="mt-8 space-y-4">
-            {sampleApplications.map((application) => (
-              <ApplicationCard key={application.acronym} application={application} />
-            ))}
-          </div>
+      <div className="mt-8 space-y-4">
+        {sampleApplications.map((application) => (
+          <ApplicationCard key={application.acronym} application={application} />
+        ))}
+      </div>
     </div>
   );
 }

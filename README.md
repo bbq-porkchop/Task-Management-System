@@ -8,7 +8,7 @@ A task management system built with a React and Tailwind CSS frontend, an Expres
 - Tailwind CSS
 - React Router
 - Node.js and Express
-- Express sessions
+- JWT authentication using an HttpOnly cookie
 - MySQL with `mysql2`
 - Argon2id password hashing
 
@@ -89,19 +89,19 @@ DB_PORT=3306
 DB_USER=tms_app
 DB_PASSWORD=replace_with_your_password_from_setup_sql
 DB_NAME=nodelogin
-SESSION_SECRET=replace_with_your_long_random_value
+JWT_SECRET=replace_with_your_long_random_value
 PORT=3000
 ```
 
 The database password must match the password assigned to `tms_app` in `TMS/mysql/setup.sql`.
 
-Generate a session secret with Node.js:
+Generate a JWT signing secret with Node.js:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Copy the generated value after `SESSION_SECRET=`. Never commit `.env`; it is excluded by `.gitignore`.
+Copy the generated value after `JWT_SECRET=`. Never commit `.env`; it is excluded by `.gitignore`.
 
 ### 5. Install backend dependencies
 
@@ -169,6 +169,7 @@ Open `http://localhost:3000`. Express serves the compiled React application from
 ## Account rules
 
 - Email is the unique login identifier.
+- Authentication uses a signed, 30-minute JWT stored in an HttpOnly, SameSite cookie.
 - Usernames do not need to be unique.
 - A user can have one or more roles: `Admin`, `Project Lead`, `Project Manager`, and `Developer`.
 - Only Admin users can access User Management.
