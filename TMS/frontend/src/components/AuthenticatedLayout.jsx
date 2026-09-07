@@ -26,6 +26,7 @@ function AuthenticatedLayout() {
     loadSession();
   }, []);
 
+  //Handle authentication changes through events
   useEffect(() => {
     if (!user) return undefined;
 
@@ -43,9 +44,7 @@ function AuthenticatedLayout() {
       }
 
       setUser(data.user);
-      const lostCurrentAccess =
-        (location.pathname === "/user-management" && !hasRole(data.user, "Admin")) ||
-        (location.pathname === "/applications" && !hasApplicationAccess(data.user));
+      const lostCurrentAccess = (location.pathname === "/user-management" && !hasRole(data.user, "Admin")) || (location.pathname === "/applications" && !hasApplicationAccess(data.user));
 
       if (lostCurrentAccess) {
         navigate(getLandingPath(data.user), { replace: true });
