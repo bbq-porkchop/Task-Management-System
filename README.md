@@ -66,6 +66,7 @@ The script creates:
 
 - The `nodelogin` database
 - The `Users` table
+- UUID primary keys for users
 - A unique email constraint
 - A restricted `tms_app` database account
 - A seeded test account with all four roles

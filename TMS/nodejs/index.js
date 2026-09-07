@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const argon2 = require("argon2");
 const cookieParser = require("cookie-parser");
+const { randomUUID } = require("crypto");
 const db = require("./database");
 const {
   clearAuthCookie,
@@ -15,6 +16,7 @@ const app = express();
 const port = Number(process.env.PORT || 3000);
 const frontendDirectory = path.join(__dirname, "..", "frontend", "dist");
 const allowedRoles = ["Admin", "Project Lead", "Project Manager", "Developer"];
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const argon2Options = {
   type: argon2.argon2id,
   memoryCost: 19456,
@@ -61,7 +63,7 @@ function normalizeRoles(roles) {
 
 /** Return whether a user belongs to the requested role/group. */
 async function checkGroup(userId, groupName) {
-  if (!Number.isInteger(Number(userId)) || !allowedRoles.includes(groupName)) {
+  if (typeof userId !== "string" || !UUID_PATTERN.test(userId) || !allowedRoles.includes(groupName)) {
     return false;
   }
 
@@ -223,12 +225,13 @@ app.post("/api/users", requireAuth, requireAdmin, async (req, res) => {
     if (duplicates.length) return res.status(409).json({ message: "Email is already in use" });
 
     const passwordHash = await argon2.hash(password, argon2Options);
-    const [result] = await db.execute(
-      `INSERT INTO Users (username, password, email, role, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-      [username, passwordHash, email, JSON.stringify(roles), isActive],
+    const userId = randomUUID();
+    await db.execute(
+      `INSERT INTO Users (id, username, password, email, role, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      [userId, username, passwordHash, email, JSON.stringify(roles), isActive],
     );
-    return res.status(201).json({ user: await findUserById(result.insertId) });
+    return res.status(201).json({ user: await findUserById(userId) });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({ message: "Email is already in use" });
@@ -240,8 +243,8 @@ app.post("/api/users", requireAuth, requireAdmin, async (req, res) => {
 
 /** Update a user account. A blank password keeps the current password. */
 app.patch("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
-  const userId = Number(req.params.id);
-  if (!Number.isInteger(userId) || userId < 1) return res.status(400).json({ message: "Invalid user ID" });
+  const userId = req.params.id;
+  if (!UUID_PATTERN.test(userId)) return res.status(400).json({ message: "Invalid user ID" });
 
   const validation = validateUserInput(req.body, true);
   if (validation.error) return res.status(400).json({ message: validation.error });

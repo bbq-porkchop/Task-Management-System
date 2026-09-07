@@ -13,6 +13,7 @@ if (!jwtSecretValue) {
 }
 
 const jwtSecret = new TextEncoder().encode(jwtSecretValue);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function normalizeRoles(roles) {
   if (Array.isArray(roles)) return roles;
@@ -77,9 +78,9 @@ async function requireAuth(req, res, next) {
 
   try {
     const payload = await verifyAuthToken(token);
-    const userId = Number(payload.sub);
+    const userId = payload.sub;
 
-    if (!Number.isInteger(userId) || userId < 1) {
+    if (typeof userId !== "string" || !UUID_PATTERN.test(userId)) {
       throw new Error("Invalid JWT subject");
     }
 
