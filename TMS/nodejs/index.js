@@ -4,12 +4,7 @@ const argon2 = require("argon2");
 const cookieParser = require("cookie-parser");
 const { randomUUID } = require("crypto");
 const db = require("./database");
-const {
-  clearAuthCookie,
-  createAuthToken,
-  requireAuth,
-  setAuthCookie,
-} = require("./auth");
+const { clearAuthCookie, createAuthToken, requireAuth, setAuthCookie } = require("./auth");
 const path = require("path");
 const express = require("express");
 const app = express();
@@ -23,18 +18,22 @@ const argon2Options = {
   timeCost: 2,
   parallelism: 1,
 };
+//stores SSE connections by uuid
 const authEventClients = new Map();
 
+//called after a user is edited
 function notifyAuthChanged(user) {
-  const clients = authEventClients.get(user.id);
+  const clients = authEventClients.get(user.id); //get all active connection of changed user
   if (!clients) return;
 
   const message = `event: auth-changed\ndata: ${JSON.stringify({
+    //send updated user if still active, else null since logging out
     loggedOut: !user.isActive,
     user: user.isActive ? user : null,
   })}\n\n`;
 
   for (const response of clients) {
+    //send to all connections of user
     response.write(message);
     if (!user.isActive) response.end();
   }
@@ -79,6 +78,7 @@ async function checkGroup(userId, groupName) {
 }
 
 async function requireAdmin(req, res, next) {
+  //check if admin, run after requireAuth
   try {
     const isAdmin = await checkGroup(req.user.id, "Admin");
 
@@ -95,7 +95,9 @@ async function requireAdmin(req, res, next) {
 
 function validateUserInput(body, isEdit = false) {
   const username = String(body.username || "").trim();
-  const email = String(body.email || "").trim().toLowerCase();
+  const email = String(body.email || "")
+    .trim()
+    .toLowerCase();
   const password = String(body.password || "");
   const roles = Array.isArray(body.roles) ? [...new Set(body.roles)] : [];
   const isActive = body.isActive;
@@ -114,6 +116,7 @@ function validateUserInput(body, isEdit = false) {
 }
 
 function serializeUser(user) {
+  //convert mysql to frontend format
   return {
     id: user.id,
     username: user.username,
@@ -126,6 +129,7 @@ function serializeUser(user) {
 }
 
 async function findUserById(id) {
+  //find users
   const [users] = await db.execute(
     `SELECT id, username, email, role, is_active AS isActive,
             created_at AS createdAt, updated_at AS updatedAt
@@ -142,7 +146,9 @@ app.use(express.static(frontendDirectory));
 
 /** Authenticate users from the React frontend. */
 app.post("/api/login", async (req, res) => {
-  const email = String(req.body.email || "").trim().toLowerCase();
+  const email = String(req.body.email || "")
+    .trim()
+    .toLowerCase();
   const password = String(req.body.password || "");
 
   if (!email || !password) {
@@ -218,10 +224,7 @@ app.post("/api/users", requireAuth, requireAdmin, async (req, res) => {
   const { username, email, password, roles, isActive } = validation.value;
 
   try {
-    const [duplicates] = await db.execute(
-      "SELECT id FROM Users WHERE email = ? LIMIT 1",
-      [email],
-    );
+    const [duplicates] = await db.execute("SELECT id FROM Users WHERE email = ? LIMIT 1", [email]);
     if (duplicates.length) return res.status(409).json({ message: "Email is already in use" });
 
     const passwordHash = await argon2.hash(password, argon2Options);
@@ -262,15 +265,9 @@ app.patch("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
 
     if (password) {
       const passwordHash = await argon2.hash(password, argon2Options);
-      await db.execute(
-        "UPDATE Users SET password = ?, role = ?, is_active = ? WHERE id = ?",
-        [passwordHash, JSON.stringify(roles), isActive, userId],
-      );
+      await db.execute("UPDATE Users SET password = ?, role = ?, is_active = ? WHERE id = ?", [passwordHash, JSON.stringify(roles), isActive, userId]);
     } else {
-      await db.execute(
-        "UPDATE Users SET role = ?, is_active = ? WHERE id = ?",
-        [JSON.stringify(roles), isActive, userId],
-      );
+      await db.execute("UPDATE Users SET role = ?, is_active = ? WHERE id = ?", [JSON.stringify(roles), isActive, userId]);
     }
 
     const updatedUser = await findUserById(userId);
@@ -347,10 +344,7 @@ app.patch("/api/change-password", requireAuth, async (req, res) => {
   }
 
   try {
-    const [users] = await db.execute(
-      "SELECT password, is_active AS isActive FROM Users WHERE id = ? LIMIT 1",
-      [req.user.id],
-    );
+    const [users] = await db.execute("SELECT password, is_active AS isActive FROM Users WHERE id = ? LIMIT 1", [req.user.id]);
     if (!users.length || !Boolean(users[0].isActive)) {
       clearAuthCookie(res);
       return res.status(401).json({ message: "Account is unavailable" });
@@ -384,9 +378,7 @@ app.get("/logout", (req, res) => {
 app.get(["/", "/login", "/applications", "/user-management"], (req, res) => {
   res.sendFile(path.join(frontendDirectory, "index.html"), (error) => {
     if (error && !res.headersSent) {
-      res.status(503).send(
-        "React frontend has not been built. Run the frontend build command first.",
-      );
+      res.status(503).send("React frontend has not been built. Run the frontend build command first.");
     }
   });
 });

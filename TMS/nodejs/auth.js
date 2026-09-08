@@ -1,6 +1,6 @@
 const db = require("./database");
 
-const AUTH_COOKIE_NAME = "tms_auth";
+const AUTH_COOKIE_NAME = "tms_auth"; //cookie info
 const JWT_ISSUER = "tms-api";
 const JWT_AUDIENCE = "tms-web";
 const JWT_LIFETIME = "2h";
@@ -27,19 +27,14 @@ function normalizeRoles(roles) {
   }
 }
 
+//create JWT when successfully log in
 async function createAuthToken(userId) {
   const { SignJWT } = await import("jose");
 
-  return new SignJWT({})
-    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-    .setSubject(String(userId))
-    .setIssuer(JWT_ISSUER)
-    .setAudience(JWT_AUDIENCE)
-    .setIssuedAt()
-    .setExpirationTime(JWT_LIFETIME)
-    .sign(jwtSecret);
+  return new SignJWT({}).setProtectedHeader({ alg: "HS256", typ: "JWT" }).setSubject(String(userId)).setIssuer(JWT_ISSUER).setAudience(JWT_AUDIENCE).setIssuedAt().setExpirationTime(JWT_LIFETIME).sign(jwtSecret);
 }
 
+//verify signature, token not expired, iss and aud is as described, and algorithm is correct
 async function verifyAuthToken(token) {
   const { jwtVerify } = await import("jose");
   const { payload } = await jwtVerify(token, jwtSecret, {
@@ -50,6 +45,7 @@ async function verifyAuthToken(token) {
   return payload;
 }
 
+//create cookie
 function setAuthCookie(res, token) {
   res.cookie(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
@@ -60,6 +56,7 @@ function setAuthCookie(res, token) {
   });
 }
 
+//logout or expired
 function clearAuthCookie(res) {
   res.clearCookie(AUTH_COOKIE_NAME, {
     httpOnly: true,
@@ -71,20 +68,22 @@ function clearAuthCookie(res) {
 
 async function requireAuth(req, res, next) {
   const token = req.cookies[AUTH_COOKIE_NAME];
-
+  //no cookie
   if (!token) {
     return res.status(401).json({ message: "Authentication required" });
   }
 
   try {
-    const payload = await verifyAuthToken(token);
+    const payload = await verifyAuthToken(token); //check token is correct
     const userId = payload.sub;
 
     if (typeof userId !== "string" || !UUID_PATTERN.test(userId)) {
+      //check if uuid format
       throw new Error("Invalid JWT subject");
     }
 
     const [users] = await db.execute(
+      //get logged in account information
       `SELECT id, username, email, role, is_active AS isActive
        FROM Users
        WHERE id = ?
@@ -92,11 +91,13 @@ async function requireAuth(req, res, next) {
       [userId],
     );
 
+    //disabled account/account does not exist
     if (!users.length || !Boolean(users[0].isActive)) {
       clearAuthCookie(res);
       return res.status(401).json({ message: "Account is unavailable" });
     }
 
+    //attach user info
     req.user = {
       id: users[0].id,
       username: users[0].username,

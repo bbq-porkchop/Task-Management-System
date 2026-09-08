@@ -4,6 +4,7 @@ import editBlackUrl from "../assets/EditBlack.svg";
 import InlineUserFormRow from "../components/InlineUserFormRow.jsx";
 import { getLandingPath, getRoleColourClasses, hasRole, sortRoles } from "../utils/roles.js";
 
+//date formatting (dd/mm/yyyy)
 function formatDate(value) {
   if (!value) return "—";
   return new Intl.DateTimeFormat("en-GB", {
@@ -15,28 +16,32 @@ function formatDate(value) {
 
 function UserManagementPage() {
   const navigate = useNavigate();
-  const { user: currentUser, setUser: setAuthenticatedUser } = useOutletContext();
-  const [users, setUsers] = useState([]);
+  const { user: currentUser, setUser: setAuthenticatedUser } = useOutletContext(); //stores current logged in user
+  const [users, setUsers] = useState([]); //stores all backend users
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
-  const [editingUserId, setEditingUserId] = useState(null);
+  const [isCreating, setIsCreating] = useState(false); //display creation form
+  const [editingUserId, setEditingUserId] = useState(null); //store editing uuid
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
   const [actionError, setActionError] = useState("");
 
+  //close editing forms, open create form
   function openCreateRow() {
     setEditingUserId(null);
     setIsCreating(true);
   }
 
+  //close create form, open editing form
   function openEditRow(user) {
     setIsCreating(false);
     setEditingUserId(user.id);
   }
 
+  //save handling
   async function handleUserSaved(savedUser, wasLoggedOut) {
     const disabledOwnAccount = savedUser.id === currentUser.id && !savedUser.isActive;
 
+    //self decativate, redirect to log out
     if (wasLoggedOut || disabledOwnAccount) {
       try {
         await fetch("/api/logout", {
@@ -49,18 +54,23 @@ function UserManagementPage() {
       return;
     }
 
+    //update user list after saving
     setUsers((current) => {
-      const exists = current.some((user) => user.id === savedUser.id);
-      const nextUsers = exists ? current.map((user) => (user.id === savedUser.id ? savedUser : user)) : [...current, savedUser];
-      return nextUsers.sort((a, b) => a.username.localeCompare(b.username));
+      const exists = current.some((user) => user.id === savedUser.id); //check if user exist
+      const nextUsers = exists ? current.map((user) => (user.id === savedUser.id ? savedUser : user)) : [...current, savedUser]; //replace matching account
+      return nextUsers.sort((a, b) => a.username.localeCompare(b.username)); //sort list of displayed users
     });
     if (savedUser.id === currentUser.id) {
+      //update current user authorizations
       setAuthenticatedUser((current) => ({ ...current, username: savedUser.username, roles: savedUser.roles }));
     }
+
+    //close form
     setIsCreating(false);
     setEditingUserId(null);
   }
 
+  //toggle active onclick
   async function toggleUserStatus(user) {
     setUpdatingStatusId(user.id);
     setActionError("");
@@ -88,6 +98,7 @@ function UserManagementPage() {
     }
   }
 
+  //recheck if current user still have admin permission
   useEffect(() => {
     async function loadPage() {
       if (!hasRole(currentUser, "Admin")) {
@@ -110,6 +121,7 @@ function UserManagementPage() {
     loadPage();
   }, [currentUser]);
 
+  //prevent non admin from seeing page
   if (!hasRole(currentUser, "Admin")) {
     return <Navigate to={getLandingPath(currentUser)} replace />;
   }
