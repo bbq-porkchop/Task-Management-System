@@ -62,7 +62,7 @@ function UserManagementPage() {
     });
     if (savedUser.id === currentUser.id) {
       //update current user authorizations
-      setAuthenticatedUser((current) => ({ ...current, username: savedUser.username, roles: savedUser.roles }));
+      setAuthenticatedUser((current) => ({ ...current, username: savedUser.username, email: savedUser.email, roles: savedUser.roles }));
     }
 
     //close form

@@ -56,7 +56,7 @@ function InlineUserFormRow({ user = null, onCancel, onSaved }) {
 
   return (
     <tr className="bg-brand-soft/30 align-top">
-      <td className="px-4 py-4">{isEditing ? <span className="block px-1 py-2 text-sm font-semibold text-slate-700">{form.username}</span> : <input form={formId} autoFocus name="username" value={form.username} onChange={updateField} required maxLength="50" placeholder="Username" aria-label="Username" className={inputClasses} />}</td>
+      <td className="px-4 py-4"><input form={formId} autoFocus={!isEditing} name="username" value={form.username} onChange={updateField} required maxLength="50" placeholder="Username" aria-label="Username" className={inputClasses} /></td>
       <td className="px-4 py-4">
         <button type="button" onClick={() => setIsRolesOpen((open) => !open)} aria-expanded={isRolesOpen} className={`flex min-h-10 w-full min-w-48 items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-left text-sm outline-none transition ${isRolesOpen ? "border-brand ring-4 ring-brand/15" : "border-slate-300"}`}>
           <span className="flex flex-wrap gap-1">
@@ -87,7 +87,7 @@ function InlineUserFormRow({ user = null, onCancel, onSaved }) {
       </td>
       <td className="whitespace-nowrap px-4 py-5 text-sm text-slate-400">{isEditing ? "Saved on update" : "—"}</td>
       <td className="whitespace-nowrap px-4 py-5 text-sm text-slate-400">{isEditing ? "Unchanged" : "On creation"}</td>
-      <td className="px-4 py-4">{isEditing ? <span className="block px-1 py-2 text-sm text-slate-600">{form.email}</span> : <input form={formId} name="email" type="email" value={form.email} onChange={updateField} required maxLength="100" pattern="[^\s@]+@[^\s@]+\.[A-Za-z]{2,}" title="Enter a valid email address, such as user@example.com" placeholder="Email" aria-label="Email" className={inputClasses} />}</td>
+      <td className="px-4 py-4"><input form={formId} name="email" type="email" value={form.email} onChange={updateField} required maxLength="100" pattern="[^\s@]+@[^\s@]+\.[A-Za-z]{2,}" title="Enter a valid email address, such as user@example.com" placeholder="Email" aria-label="Email" className={inputClasses} /></td>
       <td className="px-4 py-4">
         <input form={formId} name="password" type="password" value={form.password} onChange={updateField} required={!isEditing} minLength="8" maxLength="10" pattern="(?=.*[A-Za-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,10}" title="Use 8–10 characters with at least one letter, number, and special character" autoComplete="new-password" placeholder={isEditing ? "Optional new password" : "Password"} aria-label={isEditing ? "New password (optional)" : "Password"} className={inputClasses} />
         <p className="mt-1 text-[11px] leading-4 text-slate-500">8–10 characters: letter, number and special character.</p>

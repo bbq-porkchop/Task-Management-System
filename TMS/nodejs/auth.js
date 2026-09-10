@@ -4,7 +4,6 @@ const AUTH_COOKIE_NAME = "tms_auth"; //cookie info
 const JWT_ISSUER = "tms-api";
 const JWT_AUDIENCE = "tms-web";
 const JWT_LIFETIME = "2h";
-const JWT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 
 const jwtSecretValue = process.env.JWT_SECRET;
 
@@ -51,7 +50,6 @@ function setAuthCookie(res, token) {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
-    maxAge: JWT_MAX_AGE_MS,
     path: "/",
   });
 }

@@ -170,7 +170,7 @@ Open `http://localhost:3000`. Express serves the compiled React application from
 ## Account rules
 
 - Email is the unique login identifier.
-- Authentication uses a signed, 30-minute JWT stored in an HttpOnly, SameSite cookie.
+- Authentication uses a signed JWT with a two-hour maximum lifetime, stored in an HttpOnly, SameSite browser-session cookie.
 - Usernames do not need to be unique.
 - A user can have one or more roles: `Admin`, `Project Lead`, `Project Manager`, and `Developer`.
 - Only Admin users can access User Management.

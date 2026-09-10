@@ -223,24 +223,41 @@ app.post("/api/users", requireAuth, requireAdmin, async (req, res) => {
   if (validation.error) return res.status(400).json({ message: validation.error });
   const { username, email, password, roles, isActive } = validation.value;
 
+  let connection;
   try {
-    const [duplicates] = await db.execute("SELECT id FROM Users WHERE email = ? LIMIT 1", [email]);
-    if (duplicates.length) return res.status(409).json({ message: "Email is already in use" });
-
     const passwordHash = await argon2.hash(password, argon2Options);
     const userId = randomUUID();
-    await db.execute(
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    const [duplicates] = await connection.execute("SELECT id FROM Users WHERE email = ? LIMIT 1 FOR UPDATE", [email]);
+    if (duplicates.length) {
+      await connection.rollback();
+      return res.status(409).json({ message: "Email is already in use" });
+    }
+
+    await connection.execute(
       `INSERT INTO Users (id, username, password, email, role, is_active, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
       [userId, username, passwordHash, email, JSON.stringify(roles), isActive],
     );
-    return res.status(201).json({ user: await findUserById(userId) });
+    const [createdUsers] = await connection.execute(
+      `SELECT id, username, email, role, is_active AS isActive,
+              created_at AS createdAt, updated_at AS updatedAt
+       FROM Users WHERE id = ? LIMIT 1`,
+      [userId],
+    );
+    await connection.commit();
+    return res.status(201).json({ user: serializeUser(createdUsers[0]) });
   } catch (error) {
+    if (connection) await connection.rollback().catch(() => {});
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({ message: "Email is already in use" });
     }
     console.error("Create user database error:", error);
     return res.status(500).json({ message: "Unable to create the user" });
+  } finally {
+    if (connection) connection.release();
   }
 });
 
@@ -253,24 +270,53 @@ app.patch("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
   if (validation.error) return res.status(400).json({ message: validation.error });
   const { username, email, password, roles, isActive } = validation.value;
 
+  let connection;
   try {
-    const existingUser = await findUserById(userId);
-    if (!existingUser) return res.status(404).json({ message: "User not found" });
-    if (username !== existingUser.username) {
-      return res.status(400).json({ message: "Username cannot be changed" });
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    const [lockedUsers] = await connection.execute(
+      `SELECT id, username, email, role, is_active AS isActive,
+              created_at AS createdAt, updated_at AS updatedAt
+       FROM Users
+       WHERE id IN (?, ?)
+       ORDER BY id
+       FOR UPDATE`,
+      [req.user.id, userId],
+    );
+    const requestingAdmin = lockedUsers.find((user) => user.id === req.user.id);
+    const existingUserRecord = lockedUsers.find((user) => user.id === userId);
+
+    if (!requestingAdmin || !Boolean(requestingAdmin.isActive) || !normalizeRoles(requestingAdmin.role).includes("Admin")) {
+      await connection.rollback();
+      return res.status(403).json({ message: "Admin access required" });
     }
-    if (email !== existingUser.email) {
-      return res.status(400).json({ message: "Email cannot be changed" });
+    if (!existingUserRecord) {
+      await connection.rollback();
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const [duplicates] = await connection.execute("SELECT id FROM Users WHERE email = ? AND id <> ? LIMIT 1 FOR UPDATE", [email, userId]);
+    if (duplicates.length) {
+      await connection.rollback();
+      return res.status(409).json({ message: "Email is already in use" });
     }
 
     if (password) {
       const passwordHash = await argon2.hash(password, argon2Options);
-      await db.execute("UPDATE Users SET password = ?, role = ?, is_active = ? WHERE id = ?", [passwordHash, JSON.stringify(roles), isActive, userId]);
+      await connection.execute("UPDATE Users SET username = ?, email = ?, password = ?, role = ?, is_active = ? WHERE id = ?", [username, email, passwordHash, JSON.stringify(roles), isActive, userId]);
     } else {
-      await db.execute("UPDATE Users SET role = ?, is_active = ? WHERE id = ?", [JSON.stringify(roles), isActive, userId]);
+      await connection.execute("UPDATE Users SET username = ?, email = ?, role = ?, is_active = ? WHERE id = ?", [username, email, JSON.stringify(roles), isActive, userId]);
     }
 
-    const updatedUser = await findUserById(userId);
+    const [updatedUsers] = await connection.execute(
+      `SELECT id, username, email, role, is_active AS isActive,
+              created_at AS createdAt, updated_at AS updatedAt
+       FROM Users WHERE id = ? LIMIT 1`,
+      [userId],
+    );
+    const updatedUser = serializeUser(updatedUsers[0]);
+    await connection.commit();
     notifyAuthChanged(updatedUser);
 
     if (userId === req.user.id && !isActive) {
@@ -280,11 +326,14 @@ app.patch("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
 
     return res.json({ user: updatedUser, loggedOut: false });
   } catch (error) {
+    if (connection) await connection.rollback().catch(() => {});
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({ message: "Email is already in use" });
     }
     console.error("Update user database error:", error);
     return res.status(500).json({ message: "Unable to update the user" });
+  } finally {
+    if (connection) connection.release();
   }
 });
 
@@ -343,22 +392,32 @@ app.patch("/api/change-password", requireAuth, async (req, res) => {
     return res.status(400).json({ message: "Password must be 8–10 characters and contain at least one letter, number, and special character" });
   }
 
+  let connection;
   try {
-    const [users] = await db.execute("SELECT password, is_active AS isActive FROM Users WHERE id = ? LIMIT 1", [req.user.id]);
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    const [users] = await connection.execute("SELECT password, is_active AS isActive FROM Users WHERE id = ? LIMIT 1 FOR UPDATE", [req.user.id]);
     if (!users.length || !Boolean(users[0].isActive)) {
+      await connection.rollback();
       clearAuthCookie(res);
       return res.status(401).json({ message: "Account is unavailable" });
     }
     if (!(await argon2.verify(users[0].password, currentPassword))) {
+      await connection.rollback();
       return res.status(400).json({ message: "Current password is incorrect" });
     }
 
     const passwordHash = await argon2.hash(newPassword, argon2Options);
-    await db.execute("UPDATE Users SET password = ? WHERE id = ?", [passwordHash, req.user.id]);
+    await connection.execute("UPDATE Users SET password = ? WHERE id = ?", [passwordHash, req.user.id]);
+    await connection.commit();
     return res.json({ message: "Password changed successfully" });
   } catch (error) {
+    if (connection) await connection.rollback().catch(() => {});
     console.error("Change password error:", error);
     return res.status(500).json({ message: "Unable to change the password" });
+  } finally {
+    if (connection) connection.release();
   }
 });
 
