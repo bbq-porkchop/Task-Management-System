@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Navigate, useOutletContext } from "react-router";
 import applicationBlueUrl from "../assets/ApplicationBlue.svg";
 import editBlackUrl from "../assets/EditBlack.svg";
@@ -5,54 +6,48 @@ import plansBlueUrl from "../assets/PlansBlue.svg";
 import taskBlueUrl from "../assets/TaskBlue.svg";
 import { getLandingPath, hasApplicationAccess } from "../utils/roles.js";
 
-const sampleApplications = [
-  {
-    acronym: "APP 1",
-    description: "App 1 Desc",
-    startDate: "Jan 15, 2025",
-    endDate: "Jun 30, 2025",
-  },
-  {
-    acronym: "APP 2",
-    description: "App 2 Desc",
-    startDate: "Mar 01, 2025",
-    endDate: "Sep 15, 2025",
-  },
-  {
-    acronym: "APP 3",
-    description: "App 3 Desc",
-    startDate: "May 10, 2025",
-    endDate: "Dec 01, 2025",
-  },
-  {
-    acronym: "APP 4",
-    description: "App 4 Desc",
-    startDate: "Jul 20, 2025",
-    endDate: "Feb 28, 2026",
-  },
-];
+function formatDate(value) {
+  if (!value) return "—";
+
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(year, month - 1, day));
+}
 
 function ApplicationCard({ application }) {
   return (
-    <article className="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-900/[0.03] lg:grid-cols-[minmax(190px,1.4fr)_110px_110px_auto] lg:items-center lg:px-6">
+    <article className="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-900/[0.03] lg:grid-cols-[minmax(190px,1.4fr)_100px_80px_110px_110px_auto] lg:items-center lg:px-6">
       <div className="flex min-w-0 items-center gap-4">
         <div className="grid size-14 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
           <img src={applicationBlueUrl} alt="" className="size-8 object-contain" aria-hidden="true" />
         </div>
         <div className="min-w-0">
-          <h2 className="text-lg font-bold text-slate-900">{application.acronym}</h2>
+          <h2 className="truncate text-lg font-bold text-slate-900">{application.name}</h2>
           <p className="mt-1 truncate text-sm text-slate-500">{application.description}</p>
         </div>
       </div>
 
       <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Acronym</p>
+        <p className="mt-1 text-sm font-medium text-slate-700">{application.acronym}</p>
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Tasks</p>
+        <p className="mt-1 text-sm font-medium text-slate-700">{application.runningNumber}</p>
+      </div>
+
+      <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Start date</p>
-        <p className="mt-1 text-sm font-medium text-slate-700">{application.startDate}</p>
+        <p className="mt-1 text-sm font-medium text-slate-700">{formatDate(application.startDate)}</p>
       </div>
 
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">End date</p>
-        <p className="mt-1 text-sm font-medium text-slate-700">{application.endDate}</p>
+        <p className="mt-1 text-sm font-medium text-slate-700">{formatDate(application.endDate)}</p>
       </div>
 
       <div className="flex flex-wrap gap-2 lg:justify-end">
@@ -75,6 +70,31 @@ function ApplicationCard({ application }) {
 
 function ApplicationsPage() {
   const { user } = useOutletContext();
+  const [applications, setApplications] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!hasApplicationAccess(user)) {
+      setIsLoading(false);
+      return;
+    }
+
+    async function loadApplications() {
+      try {
+        const response = await fetch("/api/applications", { credentials: "include" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Unable to load applications");
+        setApplications(data.applications);
+      } catch (requestError) {
+        setError(requestError.message || "Unable to load applications");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadApplications();
+  }, [user]);
 
   if (!hasApplicationAccess(user)) {
     return <Navigate to={getLandingPath(user)} replace />;
@@ -98,9 +118,21 @@ function ApplicationsPage() {
       </div>
 
       <div className="mt-8 space-y-4">
-        {sampleApplications.map((application) => (
-          <ApplicationCard key={application.acronym} application={application} />
-        ))}
+        {isLoading ? (
+          <div className="grid min-h-64 place-items-center">
+            <div className="size-8 animate-spin rounded-full border-4 border-brand/25 border-t-brand" aria-label="Loading applications" />
+          </div>
+        ) : error ? (
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        ) : applications.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500 shadow-sm shadow-slate-900/[0.03]">
+            No applications found.
+          </div>
+        ) : (
+          applications.map((application) => <ApplicationCard key={application.id} application={application} />)
+        )}
       </div>
     </div>
   );

@@ -93,6 +93,16 @@ async function requireAdmin(req, res, next) {
   }
 }
 
+function requireApplicationAccess(req, res, next) {
+  const applicationRoles = ["Project Lead", "Project Manager", "Developer"];
+
+  if (!applicationRoles.some((role) => req.user.roles.includes(role))) {
+    return res.status(403).json({ message: "Application access required" });
+  }
+
+  return next();
+}
+
 function validateUserInput(body, isEdit = false) {
   const username = String(body.username || "").trim();
   const email = String(body.email || "")
@@ -214,6 +224,32 @@ app.get("/api/users", requireAuth, requireAdmin, async (req, res) => {
   } catch (error) {
     console.error("User list database error:", error);
     return res.status(500).json({ message: "Unable to load users at this time" });
+  }
+});
+
+/** Return all applications to users who have an application role. */
+app.get("/api/applications", requireAuth, requireApplicationAccess, async (req, res) => {
+  try {
+    const [applications] = await db.execute(
+      `SELECT App_ID AS id,
+              App_Acronym AS acronym,
+              App_Name AS name,
+              App_Description AS description,
+              App_Rnumber AS runningNumber,
+              DATE_FORMAT(App_startDate, '%Y-%m-%d') AS startDate,
+              DATE_FORMAT(App_endDate, '%Y-%m-%d') AS endDate,
+              App_permit_Open AS permitOpen,
+              App_permit_toDoList AS permitToDo,
+              App_permit_Doing AS permitDoing,
+              App_permit_Done AS permitDone
+       FROM Application
+       ORDER BY App_Acronym`,
+    );
+
+    return res.json({ applications });
+  } catch (error) {
+    console.error("Application list database error:", error);
+    return res.status(500).json({ message: "Unable to load applications at this time" });
   }
 });
 
