@@ -40,7 +40,6 @@ CREATE TABLE IF NOT EXISTS `Application` (
   `App_permit_Done` VARCHAR(50) NOT NULL,
   PRIMARY KEY (`App_ID`),
   UNIQUE KEY `uq_application_acronym` (`App_Acronym`),
-  UNIQUE KEY `uq_application_name` (`App_Name`),
   CONSTRAINT `chk_application_dates`
     CHECK (`App_endDate` >= `App_startDate`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
@@ -69,7 +68,7 @@ CREATE TABLE IF NOT EXISTS `Task` (
   `Task_name` VARCHAR(100) NOT NULL,
   `Task_description` TEXT,
   `Task_notes` TEXT,
-  `Task_plan` VARCHAR(100) NOT NULL,
+  `Task_plan` VARCHAR(100) NULL,
   `Task_app_Acronym` VARCHAR(50) NOT NULL,
   `Task_state` ENUM('open', 'todo', 'doing', 'done', 'closed') NOT NULL DEFAULT 'open',
   `Task_creator` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

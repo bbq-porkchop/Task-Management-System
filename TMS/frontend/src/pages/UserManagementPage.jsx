@@ -86,6 +86,7 @@ function UserManagementPage() {
           password: "",
           roles: user.roles,
           isActive: !user.isActive,
+          originalUser: user,
         }),
       });
       const data = await response.json();
@@ -120,6 +121,29 @@ function UserManagementPage() {
 
     loadPage();
   }, [currentUser]);
+
+  //Keep the table synchronized when another administrator changes a user.
+  useEffect(() => {
+    function handleUserUpdated(event) {
+      const { user: updatedUser, updatedByUserId } = event.detail || {};
+      if (!updatedUser || updatedByUserId === currentUser.id) return;
+
+      setUsers((current) => {
+        const exists = current.some((user) => user.id === updatedUser.id);
+        const nextUsers = exists ? current.map((user) => (user.id === updatedUser.id ? updatedUser : user)) : [...current, updatedUser];
+        return nextUsers.sort((a, b) => a.username.localeCompare(b.username));
+      });
+
+      setEditingUserId((current) => {
+        if (current !== updatedUser.id) return current;
+        setActionError("This user was updated by another admin. The latest information is now displayed.");
+        return null;
+      });
+    }
+
+    window.addEventListener("tms:user-updated", handleUserUpdated);
+    return () => window.removeEventListener("tms:user-updated", handleUserUpdated);
+  }, [currentUser.id]);
 
   //prevent non admin from seeing page
   if (!hasRole(currentUser, "Admin")) {

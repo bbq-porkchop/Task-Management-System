@@ -40,7 +40,7 @@ function InlineUserFormRow({ user = null, onCancel, onSaved }) {
         method: isEditing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify(form),
+        body: JSON.stringify(isEditing ? { ...form, originalUser: user } : form),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to save the user");

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink, useNavigate } from "react-router";
+import { matchPath, NavLink, useLocation, useNavigate } from "react-router";
 import applicationBlackUrl from "../assets/ApplicationBlack.svg";
 import applicationBlueUrl from "../assets/ApplicationBlue.svg";
 import brandLogoUrl from "../assets/BrandLogo.svg";
+import plansBlackUrl from "../assets/PlansBlack.svg";
+import plansBlueUrl from "../assets/PlansBlue.svg";
+import taskBlackUrl from "../assets/TaskBlack.svg";
+import taskBlueUrl from "../assets/TaskBlue.svg";
 import userManagementBlackUrl from "../assets/UserManagementBlack.svg";
 import userManagementBlueUrl from "../assets/UserManagementBlue.svg";
 import { getRoleColourClasses, hasApplicationAccess, hasRole, sortRoles } from "../utils/roles.js";
@@ -11,6 +15,7 @@ import ChangePasswordModal from "./ChangePasswordModal.jsx";
 //consistent headers and siderbars. Param user contains user object, children contains jsx placed
 function DashboardLayout({ user, children }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const userMenuRef = useRef(null);
@@ -19,6 +24,12 @@ function DashboardLayout({ user, children }) {
   //Cosmetic
   const roleNames = sortRoles(user?.roles).join(", ") || "User";
   const profileColours = getRoleColourClasses(user?.roles);
+  const applicationPage = matchPath("/applications/:acronym/:tab", location.pathname);
+  const selectedAcronym = applicationPage?.params.acronym;
+  const applicationTabs = selectedAcronym ? [
+    { label: "Plans and Tasks", path: `/applications/${encodeURIComponent(selectedAcronym)}/plans-tasks`, defaultIcon: plansBlackUrl, activeIcon: plansBlueUrl },
+    { label: "Task Board", path: `/applications/${encodeURIComponent(selectedAcronym)}/task-board`, defaultIcon: taskBlackUrl, activeIcon: taskBlueUrl },
+  ] : [];
 
   //sidebar display status
   const navigation = [
@@ -115,14 +126,30 @@ function DashboardLayout({ user, children }) {
       <aside className="fixed bottom-0 left-0 top-18 hidden w-60 border-r border-slate-200 bg-white px-4 py-7 md:block">
         <nav className="space-y-2" aria-label="Main navigation">
           {navigation.map((item) => (
-            <NavLink key={item.path} to={item.path} className={({ isActive }) => `flex items-center gap-3 whitespace-nowrap rounded-xl px-4 py-3 text-sm font-bold transition ${isActive ? "bg-brand-soft text-brand" : "text-slate-700 hover:bg-slate-50"}`}>
-              {({ isActive }) => (
-                <>
-                  <img src={isActive ? item.activeIcon : item.defaultIcon} alt="" className="size-5 object-contain" aria-hidden="true" />
-                  {item.label}
-                </>
+            <div key={item.path}>
+              <NavLink to={item.path} end className={({ isActive }) => `flex items-center gap-3 whitespace-nowrap rounded-xl px-4 py-3 text-sm font-bold transition ${isActive ? "bg-brand-soft text-brand" : "text-slate-700 hover:bg-slate-50"}`}>
+                {({ isActive }) => (
+                  <>
+                    <img src={isActive || (item.path === "/applications" && selectedAcronym) ? item.activeIcon : item.defaultIcon} alt="" className="size-5 object-contain" aria-hidden="true" />
+                    {item.label}
+                  </>
+                )}
+              </NavLink>
+              {item.path === "/applications" && applicationTabs.length > 0 && (
+                <div className="ml-6 border-l-2 border-blue-200 pl-3">
+                  {applicationTabs.map((tab) => (
+                    <NavLink key={tab.path} to={tab.path} className={({ isActive }) => `relative flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-3 text-sm font-bold transition ${isActive ? "bg-brand-soft text-brand before:absolute before:-left-[14px] before:inset-y-1 before:w-1 before:rounded-full before:bg-brand" : "text-slate-700 hover:bg-slate-50"}`}>
+                      {({ isActive }) => (
+                        <>
+                          <img src={isActive ? tab.activeIcon : tab.defaultIcon} alt="" className="size-5 object-contain" aria-hidden="true" />
+                          {tab.label}
+                        </>
+                      )}
+                    </NavLink>
+                  ))}
+                </div>
               )}
-            </NavLink>
+            </div>
           ))}
         </nav>
       </aside>

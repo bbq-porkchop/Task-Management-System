@@ -51,9 +51,16 @@ function AuthenticatedLayout() {
       }
     }
 
+    function handleUserUpdated(event) {
+      const data = JSON.parse(event.data);
+      window.dispatchEvent(new CustomEvent("tms:user-updated", { detail: data }));
+    }
+
     events.addEventListener("auth-changed", handleAuthChanged);
+    events.addEventListener("user-updated", handleUserUpdated);
     return () => {
       events.removeEventListener("auth-changed", handleAuthChanged);
+      events.removeEventListener("user-updated", handleUserUpdated);
       events.close();
     };
   }, [user?.id, location.pathname, navigate]);

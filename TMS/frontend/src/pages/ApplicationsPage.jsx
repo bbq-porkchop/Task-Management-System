@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Navigate, useOutletContext } from "react-router";
+import { Link, Navigate, useOutletContext } from "react-router";
 import applicationBlueUrl from "../assets/ApplicationBlue.svg";
 import editBlackUrl from "../assets/EditBlack.svg";
 import plansBlueUrl from "../assets/PlansBlue.svg";
 import taskBlueUrl from "../assets/TaskBlue.svg";
-import { getLandingPath, hasApplicationAccess } from "../utils/roles.js";
+import ApplicationFormModal from "../components/ApplicationFormModal.jsx";
+import { getLandingPath, hasApplicationAccess, hasRole } from "../utils/roles.js";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -17,7 +18,7 @@ function formatDate(value) {
   }).format(new Date(year, month - 1, day));
 }
 
-function ApplicationCard({ application }) {
+function ApplicationCard({ application, canEdit, onEdit }) {
   return (
     <article className="grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-900/[0.03] lg:grid-cols-[minmax(190px,1.4fr)_100px_80px_110px_110px_auto] lg:items-center lg:px-6">
       <div className="flex min-w-0 items-center gap-4">
@@ -37,7 +38,7 @@ function ApplicationCard({ application }) {
 
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Tasks</p>
-        <p className="mt-1 text-sm font-medium text-slate-700">{application.runningNumber}</p>
+        <p className="mt-1 text-sm font-medium text-slate-700">{application.taskCount}</p>
       </div>
 
       <div>
@@ -51,18 +52,20 @@ function ApplicationCard({ application }) {
       </div>
 
       <div className="flex flex-wrap gap-2 lg:justify-end">
-        <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-brand px-3 py-2 text-sm font-semibold text-brand transition hover:bg-brand-soft focus:outline-none focus:ring-4 focus:ring-brand/15">
+        <Link to={`/applications/${encodeURIComponent(application.acronym)}/plans-tasks`} className="inline-flex items-center gap-2 rounded-lg border border-brand px-3 py-2 text-sm font-semibold text-brand transition hover:bg-brand-soft focus:outline-none focus:ring-4 focus:ring-brand/15">
           <img src={plansBlueUrl} alt="" className="size-5" aria-hidden="true" />
           Plans and Tasks
-        </button>
-        <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-brand px-3 py-2 text-sm font-semibold text-brand transition hover:bg-brand-soft focus:outline-none focus:ring-4 focus:ring-brand/15">
+        </Link>
+        <Link to={`/applications/${encodeURIComponent(application.acronym)}/task-board`} className="inline-flex items-center gap-2 rounded-lg border border-brand px-3 py-2 text-sm font-semibold text-brand transition hover:bg-brand-soft focus:outline-none focus:ring-4 focus:ring-brand/15">
           <img src={taskBlueUrl} alt="" className="size-5" aria-hidden="true" />
           Task Board
-        </button>
-        <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-200 focus:outline-none focus:ring-4 focus:ring-brand/15">
-          <img src={editBlackUrl} alt="" className="size-4" aria-hidden="true" />
-          Edit
-        </button>
+        </Link>
+        {canEdit && (
+          <button type="button" onClick={() => onEdit(application)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-200 focus:outline-none focus:ring-4 focus:ring-brand/15">
+            <img src={editBlackUrl} alt="" className="size-4" aria-hidden="true" />
+            Edit
+          </button>
+        )}
       </div>
     </article>
   );
@@ -73,6 +76,18 @@ function ApplicationsPage() {
   const [applications, setApplications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingApplication, setEditingApplication] = useState(null);
+
+  function handleApplicationCreated(application) {
+    setApplications((current) => [...current, application].sort((a, b) => a.acronym.localeCompare(b.acronym)));
+    setIsCreateModalOpen(false);
+  }
+
+  function handleApplicationUpdated(application) {
+    setApplications((current) => current.map((item) => (item.id === application.id ? application : item)).sort((a, b) => a.acronym.localeCompare(b.acronym)));
+    setEditingApplication(null);
+  }
 
   useEffect(() => {
     if (!hasApplicationAccess(user)) {
@@ -111,10 +126,12 @@ function ApplicationsPage() {
           <h1 className="text-3xl font-bold tracking-tight">Applications</h1>
         </div>
 
-        <button type="button" className="inline-flex w-fit items-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus:ring-4 focus:ring-brand/20">
-          <span className="text-xl font-light leading-none">+</span>
-          Add Application
-        </button>
+        {hasRole(user, "Project Lead") && (
+          <button type="button" onClick={() => setIsCreateModalOpen(true)} className="inline-flex w-fit items-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-dark focus:outline-none focus:ring-4 focus:ring-brand/20">
+            <span className="text-xl font-light leading-none">+</span>
+            Add Application
+          </button>
+        )}
       </div>
 
       <div className="mt-8 space-y-4">
@@ -131,9 +148,11 @@ function ApplicationsPage() {
             No applications found.
           </div>
         ) : (
-          applications.map((application) => <ApplicationCard key={application.id} application={application} />)
+          applications.map((application) => <ApplicationCard key={application.id} application={application} canEdit={hasRole(user, "Project Lead")} onEdit={setEditingApplication} />)
         )}
       </div>
+      {isCreateModalOpen && <ApplicationFormModal onClose={() => setIsCreateModalOpen(false)} onSaved={handleApplicationCreated} />}
+      {editingApplication && <ApplicationFormModal application={editingApplication} onClose={() => setEditingApplication(null)} onSaved={handleApplicationUpdated} />}
     </div>
   );
 }
