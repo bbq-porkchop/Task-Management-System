@@ -4,6 +4,8 @@ import alertUrl from "../assets/Alert.svg";
 import calendarUrl from "../assets/Calendar.svg";
 import filterUrl from "../assets/Filter.svg";
 import taskBlueUrl from "../assets/TaskBlue.svg";
+import TaskFormModal from "../components/TaskFormModal.jsx";
+import TaskHistoryModal from "../components/TaskHistoryModal.jsx";
 import { getLandingPath, hasApplicationAccess, hasRole } from "../utils/roles.js";
 
 const BOARD_COLUMNS = [
@@ -24,14 +26,14 @@ function formatDate(value) {
   }).format(new Date(year, month - 1, day));
 }
 
-function TaskBoardCard({ task, canRelease, canStart, canManageDoing, canManageDone, isTransitioning, onRelease, onWorkflow }) {
+function TaskBoardCard({ task, canEdit, canRelease, canStart, canManageDoing, canManageDone, isTransitioning, onOpen, onHistory, onRelease, onWorkflow }) {
   const initials = task.ownerName?.slice(0, 2).toUpperCase();
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/[0.03]">
+    <article role="button" tabIndex="0" onClick={() => onHistory(task)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onHistory(task); } }} className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/[0.03] transition hover:border-slate-300 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-brand/15">
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-bold leading-5 text-slate-900">{task.name}</h3>
-        <button type="button" aria-label={`More options for ${task.name}`} className="shrink-0 rounded-md px-1 text-xl leading-5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+        <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(task); }} aria-label={`${canEdit ? "Edit" : "View details for"} ${task.name}`} title={canEdit ? "Edit task" : "View task details"} className="shrink-0 rounded-md px-1 text-xl leading-5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-4 focus:ring-brand/15">
           ⋮
         </button>
       </div>
@@ -52,33 +54,33 @@ function TaskBoardCard({ task, canRelease, canStart, canManageDoing, canManageDo
         {formatDate(task.createDate)}
       </p>
       {canRelease && (
-        <button type="button" onClick={() => onRelease(task)} disabled={isTransitioning} className="mt-4 inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500 bg-emerald-50 px-2 py-1.5 text-[10px] font-extrabold text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:cursor-wait disabled:opacity-60">
+        <button type="button" onClick={(event) => { event.stopPropagation(); onRelease(task); }} disabled={isTransitioning} className="mt-4 inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500 bg-emerald-50 px-2 py-1.5 text-[10px] font-extrabold text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:cursor-wait disabled:opacity-60">
           <span aria-hidden="true">✓</span>
           {isTransitioning ? "Releasing..." : "Release Task"}
         </button>
       )}
       {canStart && (
-        <button type="button" onClick={() => onWorkflow(task, "start")} disabled={isTransitioning} className="mt-4 inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500 bg-emerald-50 px-2 py-1.5 text-[10px] font-extrabold text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:cursor-wait disabled:opacity-60">
+        <button type="button" onClick={(event) => { event.stopPropagation(); onWorkflow(task, "start"); }} disabled={isTransitioning} className="mt-4 inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500 bg-emerald-50 px-2 py-1.5 text-[10px] font-extrabold text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:cursor-wait disabled:opacity-60">
           <span aria-hidden="true">▷</span>
           {isTransitioning ? "Starting..." : "Start Task"}
         </button>
       )}
       {canManageDoing && (
         <div className="mt-4 flex flex-nowrap gap-1.5">
-          <button type="button" onClick={() => onWorkflow(task, "request-review")} disabled={isTransitioning} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-amber-400 bg-amber-50 px-2 py-1.5 text-[10px] font-extrabold text-amber-700 transition hover:bg-amber-100 focus:outline-none focus:ring-4 focus:ring-amber-100 disabled:cursor-wait disabled:opacity-60">
+          <button type="button" onClick={(event) => { event.stopPropagation(); onWorkflow(task, "request-review"); }} disabled={isTransitioning} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-amber-400 bg-amber-50 px-2 py-1.5 text-[10px] font-extrabold text-amber-700 transition hover:bg-amber-100 focus:outline-none focus:ring-4 focus:ring-amber-100 disabled:cursor-wait disabled:opacity-60">
             <img src={alertUrl} alt="" className="size-3 shrink-0" aria-hidden="true" /> Request Review
           </button>
-          <button type="button" onClick={() => onWorkflow(task, "drop")} disabled={isTransitioning} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-red-400 bg-red-50 px-2 py-1.5 text-[10px] font-extrabold text-red-600 transition hover:bg-red-100 focus:outline-none focus:ring-4 focus:ring-red-100 disabled:cursor-wait disabled:opacity-60">
+          <button type="button" onClick={(event) => { event.stopPropagation(); onWorkflow(task, "drop"); }} disabled={isTransitioning} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-red-400 bg-red-50 px-2 py-1.5 text-[10px] font-extrabold text-red-600 transition hover:bg-red-100 focus:outline-none focus:ring-4 focus:ring-red-100 disabled:cursor-wait disabled:opacity-60">
             <span aria-hidden="true">×</span> Drop Task
           </button>
         </div>
       )}
       {canManageDone && (
         <div className="mt-4 flex flex-nowrap gap-1.5">
-          <button type="button" onClick={() => onWorkflow(task, "approve")} disabled={isTransitioning} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500 bg-emerald-50 px-2 py-1.5 text-[10px] font-extrabold text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:cursor-wait disabled:opacity-60">
+          <button type="button" onClick={(event) => { event.stopPropagation(); onWorkflow(task, "approve"); }} disabled={isTransitioning} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500 bg-emerald-50 px-2 py-1.5 text-[10px] font-extrabold text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-100 disabled:cursor-wait disabled:opacity-60">
             <span aria-hidden="true">✓</span> Approve
           </button>
-          <button type="button" onClick={() => onWorkflow(task, "reject")} disabled={isTransitioning} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-red-400 bg-red-50 px-2 py-1.5 text-[10px] font-extrabold text-red-600 transition hover:bg-red-100 focus:outline-none focus:ring-4 focus:ring-red-100 disabled:cursor-wait disabled:opacity-60">
+          <button type="button" onClick={(event) => { event.stopPropagation(); onWorkflow(task, "reject"); }} disabled={isTransitioning} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-red-400 bg-red-50 px-2 py-1.5 text-[10px] font-extrabold text-red-600 transition hover:bg-red-100 focus:outline-none focus:ring-4 focus:ring-red-100 disabled:cursor-wait disabled:opacity-60">
             <span aria-hidden="true">×</span> Reject
           </button>
         </div>
@@ -98,6 +100,13 @@ function TaskBoardPage() {
   const [error, setError] = useState("");
   const [transitionError, setTransitionError] = useState("");
   const [releasingTaskId, setReleasingTaskId] = useState(null);
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [historyTask, setHistoryTask] = useState(null);
+
+  function handleTaskUpdated(task) {
+    setTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
+    setSelectedTask(null);
+  }
 
   async function releaseTask(task) {
     setTransitionError("");
@@ -159,6 +168,31 @@ function TaskBoardPage() {
     }
 
     loadBoard();
+  }, [acronym, user]);
+
+  useEffect(() => {
+    if (!hasApplicationAccess(user)) return undefined;
+
+    const events = new EventSource(`/api/applications/${encodeURIComponent(acronym)}/task-events`);
+    function handleTaskChanged(event) {
+      try {
+        const { task } = JSON.parse(event.data);
+        if (!task?.id) return;
+        setTasks((current) => {
+          const exists = current.some((item) => item.id === task.id);
+          if (!exists) return [task, ...current];
+          return current.map((item) => (item.id === task.id ? { ...item, ...task } : item));
+        });
+      } catch {
+        // Ignore malformed events; EventSource will continue receiving updates.
+      }
+    }
+
+    events.addEventListener("task-changed", handleTaskChanged);
+    return () => {
+      events.removeEventListener("task-changed", handleTaskChanged);
+      events.close();
+    };
   }, [acronym, user]);
 
   const visibleTasks = useMemo(() => {
@@ -233,7 +267,7 @@ function TaskBoardPage() {
               </header>
               <div className="space-y-3 p-3">
                 {columnTasks.map((task) => (
-                  <TaskBoardCard key={task.id} task={task} canRelease={task.state === "open" && hasRole(user, application?.permitOpen)} canStart={task.state === "todo" && hasRole(user, application?.permitToDo)} canManageDoing={task.state === "doing" && hasRole(user, application?.permitDoing)} canManageDone={task.state === "done" && hasRole(user, application?.permitDone)} isTransitioning={releasingTaskId === task.id} onRelease={releaseTask} onWorkflow={updateTaskWorkflow} />
+                  <TaskBoardCard key={task.id} task={task} canEdit={hasRole(user, "Project Lead")} canRelease={task.state === "open" && hasRole(user, application?.permitOpen)} canStart={task.state === "todo" && hasRole(user, application?.permitToDo)} canManageDoing={task.state === "doing" && hasRole(user, application?.permitDoing)} canManageDone={task.state === "done" && hasRole(user, application?.permitDone)} isTransitioning={releasingTaskId === task.id} onOpen={setSelectedTask} onHistory={setHistoryTask} onRelease={releaseTask} onWorkflow={updateTaskWorkflow} />
                 ))}
                 {columnTasks.length === 0 && <p className="px-3 py-8 text-center text-xs text-slate-400">No tasks</p>}
               </div>
@@ -241,6 +275,17 @@ function TaskBoardPage() {
           );
         })}
       </div>
+      {selectedTask && (
+        <TaskFormModal
+          applicationAcronym={application.acronym}
+          plans={plans}
+          task={selectedTask}
+          readOnly={!hasRole(user, "Project Lead")}
+          onClose={() => setSelectedTask(null)}
+          onSaved={handleTaskUpdated}
+        />
+      )}
+      {historyTask && <TaskHistoryModal task={historyTask} onClose={() => setHistoryTask(null)} />}
     </div>
   );
 }

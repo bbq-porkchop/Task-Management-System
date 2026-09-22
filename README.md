@@ -92,6 +92,13 @@ DB_PASSWORD=replace_with_your_password_from_setup_sql
 DB_NAME=nodelogin
 JWT_SECRET=replace_with_your_long_random_value
 PORT=3000
+NODE_ENV=development
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your_smtp_username
+SMTP_PASSWORD=your_smtp_password
+MAIL_FROM=Task Management System <no-reply@example.com>
 ```
 
 The database password must match the password assigned to `tms_app` in `TMS/mysql/setup.sql`.
@@ -103,6 +110,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
 Copy the generated value after `JWT_SECRET=`. Never commit `.env`; it is excluded by `.gitignore`.
+
+Replace the SMTP values with credentials from your email provider. Use port `587` with `SMTP_SECURE=false` for STARTTLS, or port `465` with `SMTP_SECURE=true`. `MAIL_FROM` is the sender displayed on task-approval notifications. When a task enters Done, every active Project Lead receives an individual email.
 
 ### 5. Install backend dependencies
 
