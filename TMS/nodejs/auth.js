@@ -110,9 +110,61 @@ async function requireAuth(req, res, next) {
   }
 }
 
+// Authenticate external API requests with the same JWT issued at login.
+async function requireBearerAuth(req, res, next) {
+  const authorization = String(req.headers.authorization || "");
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+
+  if (!match) {
+    return res.status(401).json({
+      code: 401,
+      message: "A JWT access token is required",
+    });
+  }
+
+  try {
+    const payload = await verifyAuthToken(match[1].trim());
+    const userId = payload.sub;
+
+    if (typeof userId !== "string" || !UUID_PATTERN.test(userId)) {
+      throw new Error("Invalid JWT subject");
+    }
+
+    const [users] = await db.execute(
+      `SELECT id, username, email, role, is_active AS isActive
+       FROM Users
+       WHERE id = ?
+       LIMIT 1`,
+      [userId],
+    );
+
+    if (!users.length || !Boolean(users[0].isActive)) {
+      return res.status(401).json({
+        code: 401,
+        message: "Account is unavailable",
+      });
+    }
+
+    req.user = {
+      id: users[0].id,
+      username: users[0].username,
+      email: users[0].email,
+      roles: normalizeRoles(users[0].role),
+    };
+    req.authExpiresAt = Number(payload.exp) * 1000;
+    return next();
+  } catch {
+    return res.status(401).json({
+      code: 401,
+      message: "Invalid or expired JWT access token",
+    });
+  }
+}
+
 module.exports = {
   clearAuthCookie,
   createAuthToken,
+  requireBearerAuth,
   requireAuth,
   setAuthCookie,
 };

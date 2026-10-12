@@ -1,0 +1,24 @@
+## /devenv/project/Dockerfile
+## Build the application and install production dependencies
+FROM node:20-alpine
+WORKDIR /app
+COPY ./tms-micro-1.0.0.tgz ./
+COPY package*.json ./
+RUN npm install tms-micro-1.0.0.tgz --prefix ./temp
+RUN cmp package.json ./temp/node_modules/tms-micro/package.json
+RUN mv ./temp/node_modules/tms-micro/node_modules ./
+
+# Copy all source code after installing dependencies to optimize cache
+COPY . .
+
+# remove the temp folder and tgz
+RUN rm -r ./temp/ ./tms-micro-1.0.0.tgz
+
+# Set the correct ownership and copy only the necessary files
+RUN adduser -u 4000 -H -D tmsappuser && chmod -R 755 /app /tmp 
+
+# Switch to the non-root user for security
+USER tmsappuser
+
+EXPOSE 8081
+CMD ["node", "index.js"]

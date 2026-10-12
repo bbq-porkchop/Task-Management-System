@@ -1,7 +1,7 @@
 const { randomUUID } = require("crypto");
 const db = require("./database");
 const { requireAuth } = require("./auth");
-const { UUID_PATTERN, checkGroup, requireApplicationAccess } = require("./permissions");
+const { UUID_PATTERN, allowedRoles, checkGroup, requireApplicationAccess } = require("./permissions");
 const { sendTaskReadyForApproval } = require("./mailer");
 
 const taskEventClients = new Map();
@@ -36,15 +36,33 @@ function parseTaskHistory(notes) {
   }
 }
 
-function addTaskHistoryEntry(notes, state, user) {
+function addTaskHistoryEntry(notes, state, user, previousState = null, note = "") {
   const history = parseTaskHistory(notes);
-  history.push({
+  const entry = {
+    type: "transition",
+    previousState,
     state,
     transitionedBy: user.username,
     transitionedById: user.id,
     transitionedAt: new Date().toISOString(),
-  });
+  };
+  if (note) entry.note = note;
+  history.push(entry);
   return JSON.stringify(history);
+}
+
+function addTaskNoteEntry(notes, state, user, note) {
+  const history = parseTaskHistory(notes);
+  const entry = {
+    type: "note",
+    state,
+    note,
+    transitionedBy: user.username,
+    transitionedById: user.id,
+    transitionedAt: new Date().toISOString(),
+  };
+  history.push(entry);
+  return { notes: JSON.stringify(history), entry };
 }
 
 
@@ -365,7 +383,10 @@ function registerTmsRoutes(app) {
       }
   
       const [applications] = await connection.execute(
-        `SELECT App_Acronym FROM Application
+        `SELECT App_Acronym,
+                DATE_FORMAT(App_startDate, '%Y-%m-%d') AS startDate,
+                DATE_FORMAT(App_endDate, '%Y-%m-%d') AS endDate
+         FROM Application
          WHERE App_Acronym = ?
          LIMIT 1
          FOR UPDATE`,
@@ -374,6 +395,12 @@ function registerTmsRoutes(app) {
       if (!applications.length) {
         await connection.rollback();
         return res.status(404).json({ message: "Application not found" });
+      }
+      if (startDate < applications[0].startDate || endDate > applications[0].endDate) {
+        await connection.rollback();
+        return res.status(400).json({
+          message: `Plan dates must be within the application date range (${applications[0].startDate} to ${applications[0].endDate})`,
+        });
       }
   
       const [duplicates] = await connection.execute(
@@ -442,9 +469,13 @@ function registerTmsRoutes(app) {
       }
   
       const [plans] = await connection.execute(
-        `SELECT Plan_ID AS id, Plan_MVP_name AS name, Plan_app_Acronym AS applicationAcronym
-         FROM Plan
-         WHERE Plan_ID = ?
+        `SELECT p.Plan_ID AS id, p.Plan_MVP_name AS name,
+                p.Plan_app_Acronym AS applicationAcronym,
+                DATE_FORMAT(a.App_startDate, '%Y-%m-%d') AS applicationStartDate,
+                DATE_FORMAT(a.App_endDate, '%Y-%m-%d') AS applicationEndDate
+         FROM Plan p
+         INNER JOIN Application a ON a.App_Acronym = p.Plan_app_Acronym
+         WHERE p.Plan_ID = ?
          LIMIT 1
          FOR UPDATE`,
         [planId],
@@ -452,6 +483,12 @@ function registerTmsRoutes(app) {
       if (!plans.length) {
         await connection.rollback();
         return res.status(404).json({ message: "Plan not found" });
+      }
+      if (startDate < plans[0].applicationStartDate || endDate > plans[0].applicationEndDate) {
+        await connection.rollback();
+        return res.status(400).json({
+          message: `Plan dates must be within the application date range (${plans[0].applicationStartDate} to ${plans[0].applicationEndDate})`,
+        });
       }
   
       const [duplicates] = await connection.execute(
@@ -690,7 +727,9 @@ function registerTmsRoutes(app) {
   /** Release an Open task to To Do using the application's configured Open permission. */
   app.patch("/api/tasks/:taskId/release", requireAuth, requireApplicationAccess, async (req, res) => {
     const taskId = String(req.params.taskId || "").trim();
+    const note = String(req.body.note || "").trim();
     if (!taskId || taskId.length > 101) return res.status(400).json({ message: "Invalid task ID" });
+    if (note.length > 2000) return res.status(400).json({ message: "A transition note must be 2000 characters or fewer" });
   
     let requiredRole;
     try {
@@ -705,6 +744,9 @@ function registerTmsRoutes(app) {
       if (!permissionRows.length) return res.status(404).json({ message: "Task not found" });
   
       requiredRole = permissionRows[0].requiredRole;
+      if (!allowedRoles.includes(requiredRole)) {
+        return res.status(500).json({ message: "Application contains an invalid workflow permission group" });
+      }
       if (!(await checkGroup(req.user.id, requiredRole))) {
         return res.status(403).json({ message: `${requiredRole} access required to release this task` });
       }
@@ -720,6 +762,7 @@ function registerTmsRoutes(app) {
   
       const [tasks] = await connection.execute(
         `SELECT t.Task_id AS id, t.Task_state AS state, t.Task_notes AS notes,
+                t.Task_plan AS planName,
                 t.Task_app_Acronym AS applicationAcronym,
                 a.App_permit_Open AS requiredRole
          FROM Task t
@@ -732,6 +775,10 @@ function registerTmsRoutes(app) {
         await connection.rollback();
         return res.status(404).json({ message: "Task not found" });
       }
+      if (!allowedRoles.includes(tasks[0].requiredRole)) {
+        await connection.rollback();
+        return res.status(500).json({ message: "Application contains an invalid workflow permission group" });
+      }
       if (tasks[0].requiredRole !== requiredRole || !(await checkGroup(req.user.id, tasks[0].requiredRole))) {
         await connection.rollback();
         return res.status(403).json({ message: `${tasks[0].requiredRole} access required to release this task` });
@@ -740,8 +787,12 @@ function registerTmsRoutes(app) {
         await connection.rollback();
         return res.status(409).json({ message: "Only tasks in Open can be released" });
       }
+      if (!tasks[0].planName) {
+        await connection.rollback();
+        return res.status(409).json({ message: "Assign the task to a plan before releasing it" });
+      }
   
-      const updatedNotes = addTaskHistoryEntry(tasks[0].notes, "todo", req.user);
+      const updatedNotes = addTaskHistoryEntry(tasks[0].notes, "todo", req.user, tasks[0].state, note);
       await connection.execute(
         `UPDATE Task SET Task_state = 'todo', Task_notes = ?
          WHERE Task_id = ? AND Task_state = 'open'`,
@@ -764,6 +815,7 @@ function registerTmsRoutes(app) {
   app.patch("/api/tasks/:taskId/workflow", requireAuth, requireApplicationAccess, async (req, res) => {
     const taskId = String(req.params.taskId || "").trim();
     const action = String(req.body.action || "");
+    const note = String(req.body.note || "").trim();
     const transitions = {
       start: { from: "todo", to: "doing", permissionColumn: "App_permit_toDoList", owner: "self" },
       drop: { from: "doing", to: "todo", permissionColumn: "App_permit_Doing", owner: "none" },
@@ -775,6 +827,7 @@ function registerTmsRoutes(app) {
   
     if (!taskId || taskId.length > 101) return res.status(400).json({ message: "Invalid task ID" });
     if (!transition) return res.status(400).json({ message: "Invalid task workflow action" });
+    if (note.length > 2000) return res.status(400).json({ message: "A transition note must be 2000 characters or fewer" });
   
     let requiredRole;
     try {
@@ -788,6 +841,9 @@ function registerTmsRoutes(app) {
       if (!permissionRows.length) return res.status(404).json({ message: "Task not found" });
   
       requiredRole = permissionRows[0].requiredRole;
+      if (!allowedRoles.includes(requiredRole)) {
+        return res.status(500).json({ message: "Application contains an invalid workflow permission group" });
+      }
       if (!(await checkGroup(req.user.id, requiredRole))) {
         return res.status(403).json({ message: `${requiredRole} access required for this task action` });
       }
@@ -815,6 +871,10 @@ function registerTmsRoutes(app) {
         await connection.rollback();
         return res.status(404).json({ message: "Task not found" });
       }
+      if (!allowedRoles.includes(tasks[0].requiredRole)) {
+        await connection.rollback();
+        return res.status(500).json({ message: "Application contains an invalid workflow permission group" });
+      }
       if (tasks[0].requiredRole !== requiredRole || !(await checkGroup(req.user.id, tasks[0].requiredRole))) {
         await connection.rollback();
         return res.status(403).json({ message: `${tasks[0].requiredRole} access required for this task action` });
@@ -824,7 +884,7 @@ function registerTmsRoutes(app) {
         return res.status(409).json({ message: `This task is no longer in ${transition.from}` });
       }
   
-      const updatedNotes = addTaskHistoryEntry(tasks[0].notes, transition.to, req.user);
+      const updatedNotes = addTaskHistoryEntry(tasks[0].notes, transition.to, req.user, transition.from, note);
       const ownerSql = transition.owner === "self"
         ? ", Task_owner = ?"
         : transition.owner === "none" ? ", Task_owner = NULL" : "";
@@ -847,20 +907,22 @@ function registerTmsRoutes(app) {
       await connection.commit();
       notifyTaskChanged(tasks[0].applicationAcronym, updatedTasks[0]);
       if (transition.to === "done") {
-        try {
-          const [projectLeads] = await db.execute(
-            `SELECT email FROM Users
-             WHERE is_active = TRUE
-               AND JSON_CONTAINS(role, JSON_QUOTE('Project Lead'))`,
-          );
-          await sendTaskReadyForApproval({
-            recipients: projectLeads.map((user) => user.email),
-            taskName: tasks[0].name,
-            applicationName: tasks[0].applicationName,
-          });
-        } catch (emailError) {
-          console.error("Task approval email error:", emailError);
-        }
+        setImmediate(async () => {
+          try {
+            const [projectLeads] = await db.execute(
+              `SELECT email FROM Users
+               WHERE is_active = TRUE
+                 AND JSON_CONTAINS(role, JSON_QUOTE('Project Lead'))`,
+            );
+            await sendTaskReadyForApproval({
+              recipients: projectLeads.map((user) => user.email),
+              taskName: tasks[0].name,
+              applicationName: tasks[0].applicationName,
+            });
+          } catch (emailError) {
+            console.error("Task approval email error:", emailError);
+          }
+        });
       }
       return res.json({ task: updatedTasks[0] });
     } catch (error) {
@@ -872,22 +934,89 @@ function registerTmsRoutes(app) {
     }
   });
   
-  /** Return the state-transition history stored in Task_notes. */
+  /** Append a user note to Task_notes with its current state, author, and timestamp. */
+  app.post("/api/tasks/:taskId/notes", requireAuth, requireApplicationAccess, async (req, res) => {
+    const taskId = String(req.params.taskId || "").trim();
+    const note = String(req.body.note || "").trim();
+    if (!taskId || taskId.length > 101) return res.status(400).json({ message: "Invalid task ID" });
+    if (!note || note.length > 2000) return res.status(400).json({ message: "Note is required and must be 2000 characters or fewer" });
+
+    let connection;
+    try {
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+
+      const [tasks] = await connection.execute(
+        `SELECT Task_id AS id, Task_state AS state, Task_notes AS notes, Task_owner AS ownerId
+         FROM Task
+         WHERE Task_id = ?
+         LIMIT 1 FOR UPDATE`,
+        [taskId],
+      );
+      if (!tasks.length) {
+        await connection.rollback();
+        return res.status(404).json({ message: "Task not found" });
+      }
+
+      const [isProjectLead, isProjectManager, isDeveloper] = await Promise.all([
+        checkGroup(req.user.id, "Project Lead"),
+        checkGroup(req.user.id, "Project Manager"),
+        checkGroup(req.user.id, "Developer"),
+      ]);
+      const canAddNote = isProjectLead || isProjectManager || (isDeveloper && tasks[0].ownerId === req.user.id);
+      if (!canAddNote) {
+        await connection.rollback();
+        return res.status(403).json({ message: "Only Project Leads, Project Managers, or the assigned Developer can add notes" });
+      }
+
+      const result = addTaskNoteEntry(tasks[0].notes, tasks[0].state, req.user, note);
+      await connection.execute("UPDATE Task SET Task_notes = ? WHERE Task_id = ?", [result.notes, taskId]);
+      await connection.commit();
+      return res.status(201).json({ entry: result.entry });
+    } catch (error) {
+      if (connection) await connection.rollback().catch(() => {});
+      console.error("Add task note database error:", error);
+      return res.status(500).json({ message: "Unable to add the task note" });
+    } finally {
+      if (connection) connection.release();
+    }
+  });
+
+  /** Return the state-transition and note history stored in Task_notes. */
   app.get("/api/tasks/:taskId/history", requireAuth, requireApplicationAccess, async (req, res) => {
     const taskId = String(req.params.taskId || "").trim();
     if (!taskId || taskId.length > 101) return res.status(400).json({ message: "Invalid task ID" });
   
     try {
       const [tasks] = await db.execute(
-        `SELECT Task_id AS id, Task_name AS name, Task_notes AS notes
+        `SELECT Task_id AS id, Task_name AS name, Task_notes AS notes, Task_owner AS ownerId
          FROM Task WHERE Task_id = ? LIMIT 1`,
         [taskId],
       );
       if (!tasks.length) return res.status(404).json({ message: "Task not found" });
+
+      const [isProjectLead, isProjectManager, isDeveloper] = await Promise.all([
+        checkGroup(req.user.id, "Project Lead"),
+        checkGroup(req.user.id, "Project Manager"),
+        checkGroup(req.user.id, "Developer"),
+      ]);
+      const canAddNote = isProjectLead || isProjectManager || (isDeveloper && tasks[0].ownerId === req.user.id);
+      let previousState = null;
+      const history = parseTaskHistory(tasks[0].notes).map((entry) => {
+        if (entry.type === "note") return entry;
+        const normalized = {
+          ...entry,
+          type: "transition",
+          previousState: entry.previousState ?? previousState,
+        };
+        previousState = entry.state;
+        return normalized;
+      }).reverse();
   
       return res.json({
         task: { id: tasks[0].id, name: tasks[0].name },
-        history: parseTaskHistory(tasks[0].notes).reverse(),
+        history,
+        canAddNote,
       });
     } catch (error) {
       console.error("Task history database error:", error);
@@ -905,6 +1034,8 @@ function registerTmsRoutes(app) {
     try {
       const [applications] = await db.execute(
         `SELECT App_ID AS id, App_Acronym AS acronym, App_Name AS name,
+                DATE_FORMAT(App_startDate, '%Y-%m-%d') AS startDate,
+                DATE_FORMAT(App_endDate, '%Y-%m-%d') AS endDate,
                 App_permit_Open AS permitOpen,
                 App_permit_toDoList AS permitToDo,
                 App_permit_Doing AS permitDoing,
@@ -965,4 +1096,4 @@ function registerTmsRoutes(app) {
   
 }
 
-module.exports = { registerTmsRoutes };
+module.exports = { notifyTaskChanged, registerTmsRoutes };

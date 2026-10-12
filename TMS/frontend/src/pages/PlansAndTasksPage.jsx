@@ -297,8 +297,8 @@ function PlansAndTasksPage() {
           </div>
         </section>
       </div>
-      {isCreatePlanOpen && <PlanFormModal applicationAcronym={application.acronym} onClose={() => setIsCreatePlanOpen(false)} onSaved={handlePlanCreated} />}
-      {editingPlan && <PlanFormModal applicationAcronym={application.acronym} plan={editingPlan} onClose={() => setEditingPlan(null)} onSaved={handlePlanUpdated} />}
+      {isCreatePlanOpen && <PlanFormModal applicationAcronym={application.acronym} applicationStartDate={application.startDate} applicationEndDate={application.endDate} onClose={() => setIsCreatePlanOpen(false)} onSaved={handlePlanCreated} />}
+      {editingPlan && <PlanFormModal applicationAcronym={application.acronym} applicationStartDate={application.startDate} applicationEndDate={application.endDate} plan={editingPlan} onClose={() => setEditingPlan(null)} onSaved={handlePlanUpdated} />}
       {isCreateTaskOpen && <TaskFormModal applicationAcronym={application.acronym} plans={plans} onClose={() => setIsCreateTaskOpen(false)} onSaved={handleTaskCreated} />}
       {editingTask && <TaskFormModal applicationAcronym={application.acronym} plans={plans} task={editingTask} onClose={() => setEditingTask(null)} onSaved={handleTaskUpdated} />}
     </div>

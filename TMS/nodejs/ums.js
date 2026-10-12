@@ -154,6 +154,8 @@ function registerUmsRoutes(app) {
       return res.json({
         message: "Login successful",
         user,
+        accessToken: token,
+        expiresIn: 7200,
       });
     } catch (error) {
       console.error("Login database error:", error);

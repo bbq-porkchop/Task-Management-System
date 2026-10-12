@@ -6,6 +6,7 @@ import filterUrl from "../assets/Filter.svg";
 import taskBlueUrl from "../assets/TaskBlue.svg";
 import TaskFormModal from "../components/TaskFormModal.jsx";
 import TaskHistoryModal from "../components/TaskHistoryModal.jsx";
+import TransitionNoteModal from "../components/TransitionNoteModal.jsx";
 import { getLandingPath, hasApplicationAccess, hasRole } from "../utils/roles.js";
 
 const BOARD_COLUMNS = [
@@ -102,31 +103,36 @@ function TaskBoardPage() {
   const [releasingTaskId, setReleasingTaskId] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [historyTask, setHistoryTask] = useState(null);
+  const [pendingTransition, setPendingTransition] = useState(null);
 
   function handleTaskUpdated(task) {
     setTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
     setSelectedTask(null);
   }
 
-  async function releaseTask(task) {
+  async function releaseTask(task, note) {
     setTransitionError("");
     setReleasingTaskId(task.id);
     try {
       const response = await fetch(`/api/tasks/${encodeURIComponent(task.id)}/release`, {
         method: "PATCH",
+        headers: { "Content-Type": "application/json" },
         credentials: "include",
+        body: JSON.stringify({ note }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to release the task");
       setTasks((current) => current.map((item) => (item.id === task.id ? { ...item, state: data.task.state } : item)));
+      return true;
     } catch (requestError) {
       setTransitionError(requestError.message || "Unable to release the task");
+      return false;
     } finally {
       setReleasingTaskId(null);
     }
   }
 
-  async function updateTaskWorkflow(task, action) {
+  async function updateTaskWorkflow(task, action, note) {
     setTransitionError("");
     setReleasingTaskId(task.id);
     try {
@@ -134,16 +140,27 @@ function TaskBoardPage() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, note }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Unable to update the task");
       setTasks((current) => current.map((item) => (item.id === task.id ? { ...item, state: data.task.state, ownerName: data.task.ownerName } : item)));
+      return true;
     } catch (requestError) {
       setTransitionError(requestError.message || "Unable to update the task");
+      return false;
     } finally {
       setReleasingTaskId(null);
     }
+  }
+
+  async function confirmTransition(note) {
+    const pending = pendingTransition;
+    if (!pending) return;
+    const succeeded = pending.action === "release"
+      ? await releaseTask(pending.task, note)
+      : await updateTaskWorkflow(pending.task, pending.action, note);
+    if (succeeded) setPendingTransition(null);
   }
 
   useEffect(() => {
@@ -267,7 +284,7 @@ function TaskBoardPage() {
               </header>
               <div className="space-y-3 p-3">
                 {columnTasks.map((task) => (
-                  <TaskBoardCard key={task.id} task={task} canEdit={hasRole(user, "Project Lead")} canRelease={task.state === "open" && hasRole(user, application?.permitOpen)} canStart={task.state === "todo" && hasRole(user, application?.permitToDo)} canManageDoing={task.state === "doing" && hasRole(user, application?.permitDoing)} canManageDone={task.state === "done" && hasRole(user, application?.permitDone)} isTransitioning={releasingTaskId === task.id} onOpen={setSelectedTask} onHistory={setHistoryTask} onRelease={releaseTask} onWorkflow={updateTaskWorkflow} />
+                  <TaskBoardCard key={task.id} task={task} canEdit={hasRole(user, "Project Lead")} canRelease={task.state === "open" && Boolean(task.planName) && hasRole(user, application?.permitOpen)} canStart={task.state === "todo" && hasRole(user, application?.permitToDo)} canManageDoing={task.state === "doing" && hasRole(user, application?.permitDoing)} canManageDone={task.state === "done" && hasRole(user, application?.permitDone)} isTransitioning={releasingTaskId === task.id} onOpen={setSelectedTask} onHistory={setHistoryTask} onRelease={(selected) => setPendingTransition({ task: selected, action: "release" })} onWorkflow={(selected, action) => setPendingTransition({ task: selected, action })} />
                 ))}
                 {columnTasks.length === 0 && <p className="px-3 py-8 text-center text-xs text-slate-400">No tasks</p>}
               </div>
@@ -286,6 +303,7 @@ function TaskBoardPage() {
         />
       )}
       {historyTask && <TaskHistoryModal task={historyTask} onClose={() => setHistoryTask(null)} />}
+      {pendingTransition && <TransitionNoteModal task={pendingTransition.task} action={pendingTransition.action} isSubmitting={releasingTaskId === pendingTransition.task.id} onClose={() => setPendingTransition(null)} onConfirm={confirmTransition} />}
     </div>
   );
 }

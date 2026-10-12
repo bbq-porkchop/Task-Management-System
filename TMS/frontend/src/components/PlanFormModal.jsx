@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import calendarUrl from "../assets/Calendar.svg";
 
-function PlanFormModal({ applicationAcronym, plan = null, onClose, onSaved }) {
+function PlanFormModal({ applicationAcronym, applicationStartDate, applicationEndDate, plan = null, onClose, onSaved }) {
   const isEditing = Boolean(plan);
   const startDateRef = useRef(null);
   const endDateRef = useRef(null);
@@ -49,6 +49,12 @@ function PlanFormModal({ applicationAcronym, plan = null, onClose, onSaved }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+
+    if (form.startDate < applicationStartDate || form.endDate > applicationEndDate) {
+      setError(`Plan dates must be within the application date range (${applicationStartDate} to ${applicationEndDate})`);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -88,7 +94,7 @@ function PlanFormModal({ applicationAcronym, plan = null, onClose, onSaved }) {
           <label className="block text-sm font-semibold text-slate-600">
             Start Date
             <span className="relative mt-2 block">
-              <input ref={startDateRef} name="startDate" type="date" value={form.startDate} onInput={updateDateField} min="1000-01-01" max="9999-12-31" required className={`${inputClasses} pr-12 [&::-webkit-calendar-picker-indicator]:opacity-0`} />
+              <input ref={startDateRef} name="startDate" type="date" value={form.startDate} onInput={updateDateField} min={applicationStartDate} max={applicationEndDate} required className={`${inputClasses} pr-12 [&::-webkit-calendar-picker-indicator]:opacity-0`} />
               <button type="button" onClick={() => openDatePicker(startDateRef)} aria-label="Choose start date" className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg transition hover:bg-slate-100 focus:outline-none focus:ring-4 focus:ring-brand/15">
                 <img src={calendarUrl} alt="" className="size-5" aria-hidden="true" />
               </button>
@@ -98,7 +104,7 @@ function PlanFormModal({ applicationAcronym, plan = null, onClose, onSaved }) {
           <label className="block text-sm font-semibold text-slate-600">
             End Date
             <span className="relative mt-2 block">
-              <input ref={endDateRef} name="endDate" type="date" value={form.endDate} onInput={updateDateField} min={form.startDate || "1000-01-01"} max="9999-12-31" required className={`${inputClasses} pr-12 [&::-webkit-calendar-picker-indicator]:opacity-0`} />
+              <input ref={endDateRef} name="endDate" type="date" value={form.endDate} onInput={updateDateField} min={form.startDate || applicationStartDate} max={applicationEndDate} required className={`${inputClasses} pr-12 [&::-webkit-calendar-picker-indicator]:opacity-0`} />
               <button type="button" onClick={() => openDatePicker(endDateRef)} aria-label="Choose end date" className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg transition hover:bg-slate-100 focus:outline-none focus:ring-4 focus:ring-brand/15">
                 <img src={calendarUrl} alt="" className="size-5" aria-hidden="true" />
               </button>
