@@ -83,37 +83,3 @@ docker build -t tms-micro-eval .
 
 # Test image
 docker run -d --env-file .env -e NODE_ENV=development -e DB_ADDRESS=host.docker.internal -p 9081:8081 --name tms-micro-eval --network tms-network tms-micro-eval
-
-# Save app image
-docker save -o tms-micro-eval.tar tms-micro-eval
-
-# generate checksum to manifest.txt
-sha256sum tms-micro-eval.tar > manifest.txt 
-
-# compress and password protect each file
-tar -czf - tms-micro-eval.tar | gpg --symmetric --cipher AES256 -o transfer-bundle.tar.gz.gpg
-tar -czf - manifest.txt | gpg --symmetric --cipher AES256 -o transfer-bundle-manifest.tar.gz.gpg
-
-# transfer-bundle.tar.gz.gpg is now ready 
-# transfer-bundle-manifest.tar.gz.gpg is now ready 
-# Burn into Write-Once Read-only DVDs
-# Tamperproof envelopes
-
-# simulate controlled transfer and dvd mounting
-cp transfer-bundle.tar.gz.gpg ../uat/dvd/
-cp transfer-bundle-manifest.tar.gz.gpg ../uat/dvd/
-
-cd ../uat/home
-
-# unzip files with password
-gpg -d ../dvd/transfer-bundle.tar.gz.gpg | tar xzvf -
-gpg -d ../dvd/transfer-bundle-manifest.tar.gz.gpg | tar xzvf -
-
-# verify authenticity and integrity of files
-sha256sum -c manifest.txt
-
-# load base image
-docker load -i tms-micro-eval.tar
-
-# run
-docker run -d --env-file .env.uat -e NODE_ENV=staging -e DB_ADDRESS=host.docker.internal -p 9081:8081 --name tms-micro-eval --network tms-network tms-micro-eval

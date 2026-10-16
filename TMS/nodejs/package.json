@@ -4,7 +4,8 @@
   "description": " ",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "start:public-api": "node public-api-server.js"
   },
   "author": "Me",
   "license": "ISC",

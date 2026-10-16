@@ -4,7 +4,7 @@ const cookieParser = require("cookie-parser");
 const path = require("path");
 const express = require("express");
 const { registerUmsRoutes } = require("./ums");
-const { registerTmsRoutes } = require("./tms");
+const { notifyTaskChanged, registerTmsRoutes } = require("./tms");
 const { registerApiRoutes } = require("./apis");
 
 const app = express();
@@ -17,7 +17,7 @@ app.use(express.static(frontendDirectory));
 
 registerUmsRoutes(app);
 registerTmsRoutes(app);
-registerApiRoutes(app);
+registerApiRoutes(app, { notifyTaskChanged });
 
 /** Display the built React application for each client-side route. */
 app.get(["/", "/login", "/applications", "/applications/:acronym/plans-tasks", "/applications/:acronym/task-board", "/user-management"], (req, res) => {

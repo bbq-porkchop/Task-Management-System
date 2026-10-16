@@ -1,0 +1,16 @@
+{
+  "name": "tms-public-api",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node public-api-server.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^4.17.1",
+    "jose": "^6.2.10",
+    "mysql2": "^3.24.2",
+    "nodemailer": "^10.0.10"
+  },
+  "bundleDependencies": true
+}

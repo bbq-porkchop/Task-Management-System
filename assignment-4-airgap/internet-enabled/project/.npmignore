@@ -1,0 +1,10 @@
+.env
+.env.*
+Dockerfile
+.dockerignore
+*.tar
+*.tar.gz
+*.tgz
+*.gpg
+manifest.txt
+*.log

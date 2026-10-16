@@ -1,0 +1,57 @@
+# Copy package .json (assume done)
+cd /mnt/c/Users/commonuser/Task-Management-System/assignment-4-airgap/internet-enabled/project
+cp ../../devenv/project/package.json ./package.json
+
+# Save base image
+cd /mnt/c/Users/commonuser/Task-Management-System/assignment-4-airgap/internet-enabled/home
+docker pull node:20-alpine
+docker save -o node-20-alpine.tar node:20-alpine
+
+# Install and bundle dependencies, then archive the project
+cd ../project
+npm install
+npm pack
+tar -czf ../home/tms-public-api-project-1.0.0.tgz Dockerfile .dockerignore .env package-lock.json public-api-server.js apis.js auth.js permissions.js database.js mailer.js tms-public-api-1.0.0.tgz
+
+# Generate checksum
+cd ../home
+sha256sum tms-public-api-project-1.0.0.tgz node-20-alpine.tar > manifest.txt
+cat manifest.txt
+
+#Compress and password protect
+tar -czf - tms-public-api-project-1.0.0.tgz node-20-alpine.tar | gpg --symmetric --cipher-algo AES256 -o ../dvd/transfer-bundle.tar.gz.gpg
+tar -czf - manifest.txt | gpg --symmetric --cipher-algo AES256 -o ../dvd/transfer-bundle-manifest.tar.gz.gpg
+gpgconf --kill gpg-agent
+
+#Copy to Dev dvd
+cp ../dvd/transfer-bundle.tar.gz.gpg ../../devenv/dvd/
+cp ../dvd/transfer-bundle-manifest.tar.gz.gpg ../../devenv/dvd/
+
+#Unzip with password
+cd /mnt/c/Users/commonuser/Task-Management-System/assignment-4-airgap/devenv/home
+gpg -d ../dvd/transfer-bundle.tar.gz.gpg | tar xzvf -
+gpg -d ../dvd/transfer-bundle-manifest.tar.gz.gpg | tar xzvf -
+
+#Verify file integrity
+sha256sum -c manifest.txt
+
+#Load the base image
+docker load -i node-20-alpine.tar
+
+#Move the verified project archive and extract
+cp tms-public-api-project-1.0.0.tgz ../project/
+cd ../project
+tar --exclude=package.json --exclude=./package.json -xzvf tms-public-api-project-1.0.0.tgz
+
+#Build the image
+docker build -t tms-public-api:assignment4 .
+
+#Run the image
+docker run -d --env-file .env -e NODE_ENV=development -e DB_HOST=host.docker.internal -p 3001:3000 --name tms-public-api-dev tms-public-api:assignment4
+
+#Test
+docker ps --filter name=tms-public-api-dev
+docker logs tms-public-api-dev
+docker image ls tms-public-api:assignment4
+docker exec tms-public-api-dev whoami
+docker scout cves tms-public-api:assignment4

@@ -2,7 +2,6 @@ const db = require("./database");
 const { requireBearerAuth } = require("./auth");
 const { allowedRoles, checkGroup } = require("./permissions");
 const { sendTaskReadyForApproval } = require("./mailer");
-const { notifyTaskChanged } = require("./tms");
 
 const TASK_STATES = ["open", "todo", "doing", "done", "closed"];
 
@@ -31,7 +30,7 @@ function addTransition(notes, previousState, state, user, note = "") {
   return JSON.stringify(history);
 }
 
-function registerApiRoutes(app) {
+function registerApiRoutes(app, { notifyTaskChanged = () => {} } = {}) {
   /** CreateTask: create an Open task with an application-scoped generated ID. */
   app.post("/api/CreateTask", requireBearerAuth, async (req, res) => {
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
